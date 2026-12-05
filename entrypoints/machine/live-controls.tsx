@@ -17,6 +17,25 @@ import { StorageControls } from './storage-controls';
 
 type VmControlProps = LiveControlProps & { vmId: string };
 
+function GuestPackages({ connection, vm, report }: LiveControlProps) {
+  const { busy, perform } = useVmAction(report);
+  const debian = vm.hardware?.boot.image === 'debian';
+  const online = !!vm.network?.mode && vm.network.mode !== 'offline';
+  if (vm.phase !== 'running' || !debian || !online) return null;
+  return (
+    <SettingsGroup title="Debian packages">
+      <div className="grid gap-2 px-4 py-3.5 sm:px-5">
+        <p className="text-xs leading-relaxed text-muted-foreground">Install software inside this Debian machine. KDE Plasma is the desktop. Kali tools come from Debian packages, not a Kali image.</p>
+        {vm.taskNotice && <p role="status" className="text-xs leading-relaxed wrap-anywhere text-muted-foreground">{vm.taskNotice}</p>}
+      </div>
+      <Actions>
+        <Button type="button" size="sm" variant="outline" disabled={!connection || busy} onClick={() => void perform(async () => { await connection?.request({ type: 'guest-install', set: 'plasma' }); })}>Install KDE Plasma</Button>
+        <Button type="button" size="sm" variant="outline" disabled={!connection || busy} onClick={() => void perform(async () => { await connection?.request({ type: 'guest-install', set: 'kali-tools' }); })}>Install Kali tools</Button>
+      </Actions>
+    </SettingsGroup>
+  );
+}
+
 function NetworkControls({ connection, vm, vmId, report }: VmControlProps) {
   const [port, setPort] = useState(8000);
   const { busy, perform } = useVmAction(report);
@@ -38,6 +57,7 @@ function NetworkControls({ connection, vm, vmId, report }: VmControlProps) {
           </Actions>
         </SettingsGroup>
       )}
+      <GuestPackages connection={connection} vm={vm} report={report} />
       <SettingsGroup title="Guest web server">
         <div className="grid gap-2 px-4 py-3.5 sm:px-5">
           <p className="text-xs leading-relaxed text-muted-foreground">Preview a web server running inside the VM.</p>

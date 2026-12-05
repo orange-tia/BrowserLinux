@@ -12,6 +12,7 @@ export interface VmState {
   settingsChanged?: boolean;
   identityNotice?: string;
   diskNotice?: string;
+  taskNotice?: string;
   error?: string;
 }
 
@@ -66,6 +67,7 @@ interface VmCommands {
   'bluetooth-bridge': { args: { channel: string; devices: GattDeviceInfo[] }; result: void };
   'bluetooth-forget': { args: { id: string }; result: void };
   'audio-resume': { args: object; result: void };
+  'guest-install': { args: { set: 'plasma' | 'kali-tools' }; result: void };
   'tailscale-logout': { args: object; result: void };
   'display-frame': { args: { since?: string }; result: { sequence?: string; frame?: DisplayFrame | null } };
   'preview-fetch': { args: { path: string }; result: { status: number; contentType: string; body: Blob; location?: string } };

@@ -43,6 +43,7 @@ export class VmRuntime {
   #ready: Promise<void>;
   #deletionPending: boolean;
   #removing = false;
+  #installing = false;
   readonly id: string;
 
   constructor(
@@ -129,6 +130,34 @@ export class VmRuntime {
         return;
       default: throw new Error('Unknown VM action.');
     }
+  }
+
+  #installGuest(set: 'plasma' | 'kali-tools', vm: WorkerKernel) {
+    if (this.#installing) throw new Error('A package install is already running.');
+    if (this.#state.network?.mode === 'offline') throw new Error('Turn networking on and reboot before installing packages.');
+    if (this.#state.hardware?.boot.image !== 'debian') throw new Error('Package install is available on Debian.');
+    const label = set === 'plasma' ? 'KDE Plasma' : 'Kali tools';
+    const packages = set === 'plasma'
+      ? 'plasma-desktop'
+      : 'nmap tcpdump netcat-openbsd aircrack-ng hydra john';
+    this.#installing = true;
+    this.#update({ taskNotice: `Installing ${label}… This can take a long time.` });
+    const script = `export DEBIAN_FRONTEND=noninteractive; apt-get update && apt-get install -y ${packages}`;
+    void vm.exec('/bin/sh', ['-c', script], { user: 'root', timeout: 60_000 }).then((result) => {
+      this.#installing = false;
+      const failed = result.exitCode !== 0;
+      const detail = failed ? (result.stderr || result.stdout).trim().slice(-500) : '';
+      this.#update({
+        taskNotice: failed
+          ? `${label} install failed${result.exitCode != null ? ` (exit ${result.exitCode})` : ''}. ${detail}`
+          : set === 'plasma'
+            ? 'KDE Plasma installed. Open Display, then run startplasma-x11 from the console if the desktop does not appear.'
+            : 'Kali tools installed from Debian packages. This is not a Kali image.',
+      });
+    }, (error: unknown) => {
+      this.#installing = false;
+      this.#update({ taskNotice: errorMessage(error) });
+    });
   }
 
   async syncDisk(timeoutMs = 5000) {
@@ -287,6 +316,9 @@ export class VmRuntime {
         running.audio?.resume();
         running.microphone?.retry();
         running.camera?.retry();
+        return;
+      case 'guest-install':
+        this.#installGuest(command.set, vm);
         return;
       case 'tailscale-logout':
         if (!vm.tailscale) throw new Error('Tailscale is disabled in this session.');
