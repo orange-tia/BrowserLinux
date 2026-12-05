@@ -104,6 +104,14 @@ export function formatRam(mib: number) {
   return mib >= 1024 && mib % 512 === 0 ? `${mib / 1024} GiB` : `${mib} MiB`;
 }
 
+export function formatCpu(cores: number) {
+  return `${cores} ${cores === 1 ? 'vCPU' : 'vCPUs'}`;
+}
+
+export function formatDisk(gib: number) {
+  return `${gib} GiB`;
+}
+
 export function splitList(value: string) {
   return value.split(/[\s,]+/).filter(Boolean);
 }

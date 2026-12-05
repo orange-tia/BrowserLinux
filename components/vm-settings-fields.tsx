@@ -1,9 +1,9 @@
 import { ArrowUpRight, Bluetooth, Cable, Cpu, MonitorCog, HardDrive, Monitor, Moon, Network, Settings2, Usb, Volume2, type LucideIcon } from 'lucide-react';
 import type { TailscaleStatus } from 'unkernel/web';
 import { isDesktop } from '@/lib/is-desktop';
-import { guestResourceLimits, minimumGuestMemoryMiB, type HostResources } from '@/lib/host-resources';
-import { displayResolutions, formatRam, freeWispServer, minimumDiskGiB, networkModeLabels, tailnetEnabled, type VmSettings } from '@/lib/vm-settings';
-import { CountSelect, SettingRow, SettingsGroup, Toggle } from './settings-controls';
+import { diskStepsGiB, guestResourceLimits, minimumGuestMemoryMiB, ramStepsMiB, rangedValues, type HostResources } from '@/lib/host-resources';
+import { displayResolutions, formatCpu, formatDisk, formatRam, freeWispServer, minimumDiskGiB, networkModeLabels, tailnetEnabled, type VmSettings } from '@/lib/vm-settings';
+import { CountSelect, QuantityField, SettingRow, SettingsGroup, Toggle } from './settings-controls';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { NativeSelect, NativeSelectOption } from './ui/native-select';
@@ -78,19 +78,19 @@ export function VmSettingsFields({ section, settings, onChange, host, exitNodes 
   switch (section) {
     case 'compute': {
       const limits = guestResourceLimits(host);
-      const cpuHint = host ? `${host.cpus} logical ${host.cpus === 1 ? 'processor' : 'processors'} on the host.` : undefined;
-      const memoryHint = host ? `${formatRam(host.memoryMiB)} of physical RAM on the host.` : undefined;
+      const cpuChoices = rangedValues(Array.from({ length: limits.cpus }, (_, index) => index + 1), 1, limits.cpus, cpu.cores)
+        .map((cores) => [cores, formatCpu(cores)] as const);
+      const ramChoices = rangedValues(ramStepsMiB, minimumGuestMemoryMiB, limits.memoryMiB, memory.mib)
+        .map((mib) => [mib, formatRam(mib)] as const);
+      const cpuHint = host ? `${host.cpus} logical ${host.cpus === 1 ? 'processor' : 'processors'} on this computer.` : 'Detecting this computer’s processors…';
+      const memoryHint = host ? `${formatRam(host.memoryMiB)} of physical RAM. Reserved while this VM runs.` : 'Detecting this computer’s memory…';
       return (
         <div className="grid gap-4">
           <SettingsGroup title="Resources">
-            <SettingRow label="Virtual CPUs" hint={cpuHint && `${cpuHint} Up to ${limits.cpus} vCPUs per VM.`}>
-              <Input type="number" className="font-mono" min={1} max={limits.cpus} required disabled={!host}
-                value={Number.isNaN(cpu.cores) ? '' : cpu.cores} onChange={(event) => update('cpu', { cores: event.target.valueAsNumber })} />
-            </SettingRow>
-            <SettingRow label="Guest RAM (MiB)" hint={memoryHint && `${memoryHint} Enter ${minimumGuestMemoryMiB}–${limits.memoryMiB} MiB.`}>
-              <Input type="number" className="font-mono" min={minimumGuestMemoryMiB} max={limits.memoryMiB} required disabled={!host}
-                value={Number.isNaN(memory.mib) ? '' : memory.mib} onChange={(event) => update('memory', { mib: event.target.valueAsNumber })} />
-            </SettingRow>
+            <QuantityField label="Virtual CPUs" hint={cpuHint} value={cpu.cores} disabled={!host} choices={cpuChoices}
+              presets={[1, 2, 4, 8, limits.cpus]} onChange={(cores) => update('cpu', { cores })} />
+            <QuantityField label="Guest RAM" hint={memoryHint} value={memory.mib} disabled={!host} choices={ramChoices}
+              presets={[256, 512, 1024, 2048, 4096, 8192, limits.memoryMiB]} onChange={(mib) => update('memory', { mib })} />
             <Toggle label="Allow smaller allocation" hint="Try lower RAM values when the requested amount cannot be reserved." checked={memory.allowFallback} onChange={(allowFallback) => update('memory', { allowFallback })} />
           </SettingsGroup>
           <SettingsGroup title="Kernel execution">
@@ -107,9 +107,10 @@ export function VmSettingsFields({ section, settings, onChange, host, exitNodes 
       return (
         <SettingsGroup title="Persistent data disk">
           <Toggle label="Attach data disk" hint="Keep installed packages and files across boots. The guest can access the disk at /data." checked={storage.enabled} onChange={(enabled) => update('storage', { enabled })} />
-          <SettingRow label="Disk capacity (GiB)" hint={isDesktop() ? 'Grows on reboot. Storage is allocated as the disk is written.' : 'Grows on reboot. Chrome allocates storage as the disk is written.'}>
-            <Input type="number" min={minimumDiskGiB} max={1024} step="any" disabled={!storage.enabled} value={Number.isNaN(storage.gib) ? '' : storage.gib} onChange={(event) => update('storage', { gib: event.target.valueAsNumber })} />
-          </SettingRow>
+          <QuantityField label="Disk capacity" hint={isDesktop() ? 'Grows on reboot. Storage is allocated as the disk is written.' : 'Grows on reboot. Chrome allocates storage as the disk is written.'}
+            value={storage.gib} disabled={!storage.enabled}
+            choices={rangedValues(diskStepsGiB, minimumDiskGiB, 1024, storage.gib).map((gib) => [gib, formatDisk(gib)] as const)}
+            presets={[4, 8, 16, 32, 64, 128, 256]} onChange={(gib) => update('storage', { gib })} />
         </SettingsGroup>
       );
     case 'network':

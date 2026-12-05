@@ -3,12 +3,14 @@ import { createRoot } from 'react-dom/client';
 import { Cpu, Disc3, Gauge, Info, Palette, Power } from 'lucide-react';
 import { BrandLogo } from '@/components/brand-logo';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { OpenVmManagerButton } from '@/components/open-vm-manager-button';
-import { CountSelect, SettingRow, SettingsAlert, SettingsGroup, SettingsMenuButton, Toggle } from '@/components/settings-controls';
+import { CountSelect, QuantityField, SettingRow, SettingsAlert, SettingsGroup, SettingsMenuButton, Toggle } from '@/components/settings-controls';
 import { defaultGlobalSettings, loadGlobalSettings, saveGlobalSettings, type GlobalSettings } from '@/lib/global-settings';
+import { guestResourceLimits, ramStepsMiB, rangedValues } from '@/lib/host-resources';
 import { isDesktop } from '@/lib/is-desktop';
+import { useHostResources } from '@/lib/use-host-resources';
+import { formatCpu, formatRam } from '@/lib/vm-settings';
 import { useExtensionTheme } from '@/lib/use-settings';
 import type { Feedback } from '@/lib/use-vm-action';
 import { cn } from '@/lib/utils';
@@ -38,6 +40,7 @@ export function Options({ embedded = false }: { embedded?: boolean }) {
   const [feedback, setFeedback] = useState<Feedback>();
   const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
+  const { host } = useHostResources();
   const desktop = isDesktop();
   const settingsTitle = desktop ? 'Settings' : 'Extension Settings';
   const selected = categories.find(({ id }) => id === category)!;
@@ -95,12 +98,15 @@ export function Options({ embedded = false }: { embedded?: boolean }) {
     }
   }
 
-  function resourceLimit(key: keyof GlobalSettings['resources'], label: string, hint: string, min = 0) {
-    return <SettingRow label={label} hint={hint}>
-      <Input type="number" className="font-mono" min={min} step={1} required value={Number.isNaN(resources[key]) ? '' : resources[key]}
-        onChange={(event) => update('resources', { [key]: event.target.valueAsNumber })} />
-    </SettingRow>;
-  }
+  const limits = guestResourceLimits(host);
+  const cpuCeiling = host?.cpus ?? limits.cpus;
+  const memoryCeiling = host?.memoryMiB ?? limits.memoryMiB;
+  const runningChoices = rangedValues([1, 2, 3, 4, 5, 6, 8, 10, 12, 16], 1, 16, resources.maxRunning)
+    .map((count) => [count, String(count)] as const);
+  const cpuBudget = [[0, 'Host'] as const, ...rangedValues(Array.from({ length: cpuCeiling }, (_, index) => index + 1), 1, cpuCeiling, resources.maxCpus || undefined)
+    .map((cores) => [cores, formatCpu(cores)] as const)];
+  const memoryBudget = [[0, 'Host'] as const, ...rangedValues(ramStepsMiB, 64, memoryCeiling, resources.maxMemoryMiB || undefined)
+    .map((mib) => [mib, formatRam(mib)] as const)];
 
   return (
     <div className={embedded ? 'settings-layout h-full min-h-0 overflow-hidden [&_.settings-rail]:md:h-full' : 'settings-layout min-h-dvh'}>
@@ -154,10 +160,16 @@ export function Options({ embedded = false }: { embedded?: boolean }) {
                 </SettingsGroup>
               </>}
               {category === 'resources' && <SettingsGroup title="Concurrent guests">
-                {resourceLimit('maxRunning', 'Maximum active VMs', 'A VM counts toward this limit while it starts, runs, or shuts down.', 1)}
-                {resourceLimit('maxCpus', 'Total vCPU limit', 'Enter 0 to use the host’s logical processor count.')}
-                {resourceLimit('maxMemoryMiB', 'Total guest RAM limit (MiB)', 'Enter 0 to use the host’s physical RAM capacity.')}
-                <p className="px-4 py-3 text-xs text-muted-foreground sm:px-5">Each VM’s CPU and RAM allocation is set in the VM manager.</p>
+                <QuantityField label="Maximum active VMs" hint="A VM counts toward this limit while it starts, runs, or shuts down."
+                  value={resources.maxRunning} choices={runningChoices} presets={[1, 2, 4, 8, 16]}
+                  onChange={(maxRunning) => update('resources', { maxRunning })} />
+                <QuantityField label="Total vCPU limit" hint="Host uses this computer’s logical processors. A lower value is shared by running VMs."
+                  value={resources.maxCpus} choices={cpuBudget} presets={[0, 2, 4, 8, cpuCeiling]}
+                  onChange={(maxCpus) => update('resources', { maxCpus })} />
+                <QuantityField label="Total guest RAM limit" hint="Host uses this computer’s physical RAM. A lower value is shared by running VMs."
+                  value={resources.maxMemoryMiB} choices={memoryBudget} presets={[0, 1024, 2048, 4096, 8192, memoryCeiling]}
+                  onChange={(maxMemoryMiB) => update('resources', { maxMemoryMiB })} />
+                <p className="px-4 py-3 text-xs text-muted-foreground sm:px-5">Each VM’s CPU and RAM allocation is set on that machine.</p>
               </SettingsGroup>}
               {category === 'startup' && <SettingsGroup title="VM boot">
                 <Toggle label="Open kernel console on boot" checked={startup.openConsole} onChange={(openConsole) => update('startup', { openConsole })} />

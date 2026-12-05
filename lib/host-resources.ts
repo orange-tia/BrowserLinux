@@ -27,3 +27,13 @@ export function guestResourceLimits(host?: HostResources) {
     memoryMiB: Math.min(host?.memoryMiB ?? maxGuestMemoryMiB, maxGuestMemoryMiB),
   };
 }
+
+export const ramStepsMiB = [64, 128, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096, 6144, 8192, 12288, maxGuestMemoryMiB] as const;
+export const diskStepsGiB = [4, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024] as const;
+
+export function rangedValues(steps: readonly number[], min: number, max: number, current?: number) {
+  const values = steps.filter((step) => step >= min && step <= max);
+  if (Number.isFinite(max) && max >= min && !values.includes(max)) values.push(max);
+  if (current != null && Number.isFinite(current) && !values.includes(current)) values.push(current);
+  return [...new Set(values)].sort((a, b) => a - b);
+}

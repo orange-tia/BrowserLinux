@@ -4,7 +4,7 @@ import { Dialog } from 'radix-ui';
 import { useHostResources } from '@/lib/use-host-resources';
 import { createVm, vmName, vmNameLength, type VmRecord } from '@/lib/vm-catalog';
 import { startConsoleHash, vmPageUrl } from '@/lib/vm-route';
-import { allowLoginServer, createVmSettings, formatRam, loadBootFiles, networkModeLabels, prepareVmSettings, vmImageLabel, VmSettingsError, type VmSettings } from '@/lib/vm-settings';
+import { allowLoginServer, createVmSettings, formatCpu, formatDisk, formatRam, loadBootFiles, networkModeLabels, prepareVmSettings, vmImageLabel, VmSettingsError, type VmSettings } from '@/lib/vm-settings';
 import { BrandLogo } from './brand-logo';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
@@ -26,9 +26,9 @@ function machineSpecs(settings: VmSettings) {
   return [
     ['Kernel', settings.boot.kernel || 'Choose a kernel'],
     ['Image', vmImageLabel(settings.boot) + (settings.boot.mode === 'safe' ? ' · Safe mode' : '')],
-    ['Processor', Number.isFinite(settings.cpu.cores) ? settings.cpu.cores + (settings.cpu.cores === 1 ? ' vCPU' : ' vCPUs') : '—'],
+    ['Processor', Number.isFinite(settings.cpu.cores) ? formatCpu(settings.cpu.cores) : '—'],
     ['Memory', Number.isFinite(settings.memory.mib) ? formatRam(settings.memory.mib) : '—'],
-    ['Data disk', settings.storage.enabled ? settings.storage.gib + ' GiB' : 'Off'],
+    ['Data disk', settings.storage.enabled && Number.isFinite(settings.storage.gib) ? formatDisk(settings.storage.gib) : 'Off'],
     ['Network', networkModeLabels[settings.network.mode]],
   ] as const;
 }
