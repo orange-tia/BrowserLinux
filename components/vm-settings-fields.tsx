@@ -1,5 +1,6 @@
 import { ArrowUpRight, Bluetooth, Cable, Cpu, MonitorCog, HardDrive, Monitor, Moon, Network, Settings2, Usb, Volume2, type LucideIcon } from 'lucide-react';
 import type { TailscaleStatus } from 'unkernel/web';
+import { isDesktop } from '@/lib/is-desktop';
 import { guestResourceLimits, minimumGuestMemoryMiB, type HostResources } from '@/lib/host-resources';
 import { displayResolutions, formatRam, freeWispServer, minimumDiskGiB, networkModeLabels, tailnetEnabled, type VmSettings } from '@/lib/vm-settings';
 import { CountSelect, SettingRow, SettingsGroup, Toggle } from './settings-controls';
@@ -106,7 +107,7 @@ export function VmSettingsFields({ section, settings, onChange, host, exitNodes 
       return (
         <SettingsGroup title="Persistent data disk">
           <Toggle label="Attach data disk" hint="Keep installed packages and files across boots. The guest can access the disk at /data." checked={storage.enabled} onChange={(enabled) => update('storage', { enabled })} />
-          <SettingRow label="Disk capacity (GiB)" hint="Grows on reboot. Chrome allocates storage as the disk is written.">
+          <SettingRow label="Disk capacity (GiB)" hint={isDesktop() ? 'Grows on reboot. Storage is allocated as the disk is written.' : 'Grows on reboot. Chrome allocates storage as the disk is written.'}>
             <Input type="number" min={minimumDiskGiB} max={1024} step="any" disabled={!storage.enabled} value={Number.isNaN(storage.gib) ? '' : storage.gib} onChange={(event) => update('storage', { gib: event.target.valueAsNumber })} />
           </SettingRow>
         </SettingsGroup>
@@ -183,7 +184,7 @@ export function VmSettingsFields({ section, settings, onChange, host, exitNodes 
     case 'sound':
       return (
         <SettingsGroup title="Media devices">
-          <Toggle label="Sound playback" hint="Play the guest’s ALSA and OSS audio through Chrome." checked={sound.playback} onChange={(playback) => update('sound', { playback })} />
+          <Toggle label="Sound playback" hint={isDesktop() ? 'Play the guest’s ALSA and OSS audio through this app.' : 'Play the guest’s ALSA and OSS audio through Chrome.'} checked={sound.playback} onChange={(playback) => update('sound', { playback })} />
           <Toggle label="Mute playback" checked={sound.muted} onChange={(muted) => update('sound', { muted })} />
           <Toggle label="Microphone" hint="Expose ALSA capture after you grant microphone access." checked={sound.microphone} onChange={(microphone) => update('sound', { microphone })} />
           <Toggle label="Camera" hint="Expose the browser camera at /dev/video0." checked={sound.camera} onChange={(camera) => update('sound', { camera })} />

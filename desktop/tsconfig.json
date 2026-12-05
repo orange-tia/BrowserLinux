@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "jsx": "react-jsx",
+    "types": ["electron"],
+    "noEmit": true
+  },
+  "include": ["main/**/*.ts", "preload/**/*.ts", "shim/**/*.ts", "pages.ts", "unkernel-plugin.ts", "electron.vite.config.ts"]
+}

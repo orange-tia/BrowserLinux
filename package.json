@@ -5,12 +5,15 @@
   "description": "Run and manage Linux VMs in Chrome with a terminal, graphical display, persistent disks and configurable networking.",
   "license": "MIT",
   "type": "module",
+  "main": "desktop/out/main/index.js",
   "scripts": {
     "dev": "wxt",
     "build": "wxt build",
     "zip": "wxt zip",
     "compile": "tsc --noEmit",
-    "postinstall": "wxt prepare"
+    "postinstall": "wxt prepare",
+    "desktop:dev": "electron-vite dev --config desktop/electron.vite.config.ts",
+    "desktop:build": "electron-vite build --config desktop/electron.vite.config.ts && electron-builder --config desktop/electron-builder.yml --publish never"
   },
   "dependencies": {
     "@xterm/addon-fit": "0.11.0",
@@ -29,7 +32,11 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.3.1",
     "@wxt-dev/module-react": "^1.1.5",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
     "web-ext": "^10.5.0",

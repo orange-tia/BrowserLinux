@@ -9,6 +9,7 @@ import { SettingsAlert } from '@/components/settings-controls';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { unkernelRepository } from '@/lib/unkernel-release';
+import { isDesktop } from '@/lib/is-desktop';
 import { useExtensionTheme, useGlobalPreferences } from '@/lib/use-settings';
 import { kernelSettingsPath } from '@/lib/vm-route';
 import '@/styles/global.css';
@@ -21,22 +22,22 @@ interface Feature {
 
 const browserLinuxFeatures = [
   { icon: Server, title: 'Separate virtual machines', description: 'Give each Linux guest its own CPU allocation, RAM, settings, and data disk.' },
-  { icon: Monitor, title: 'Console and display', description: 'Open a Linux shell or the guest screen in its own Chrome tab.' },
-  { icon: Activity, title: 'Background sessions', description: 'VMs can keep running after you close their tabs while Chrome stays open.' },
+  { icon: Monitor, title: 'Console and display', description: isDesktop() ? 'Open a Linux shell or the guest screen in its own window.' : 'Open a Linux shell or the guest screen in its own Chrome tab.' },
+  { icon: Activity, title: 'Background sessions', description: isDesktop() ? 'VMs can keep running after you close their windows while BrowserLinux stays open.' : 'VMs can keep running after you close their tabs while Chrome stays open.' },
   { icon: HardDrive, title: 'Disks and saved sessions', description: 'Export a disk backup or suspend a VM to save its memory and running processes.' },
 ] satisfies Feature[];
 
 const runtimeFlow = [
-  { icon: PanelsTopLeft, title: 'Chrome extension views', description: 'Manage VMs in the side panel. Console and Display tabs connect to the same guest.' },
-  { icon: Activity, title: 'Background VM host', description: 'A hidden extension page supervises the workers independently of your visible tabs.' },
-  { icon: Cpu, title: 'Linux in a Web Worker', description: 'Each VM boots its chosen kernel and image from your Chrome profile and has its own disk and saved session.' },
+  { icon: PanelsTopLeft, title: isDesktop() ? 'Desktop windows' : 'Chrome extension views', description: isDesktop() ? 'Manage VMs in the main window. Console and Display open beside it and connect to the same guest.' : 'Manage VMs in the side panel. Console and Display tabs connect to the same guest.' },
+  { icon: Activity, title: 'Background VM host', description: isDesktop() ? 'A hidden window supervises the workers independently of the windows you can see.' : 'A hidden extension page supervises the workers independently of your visible tabs.' },
+  { icon: Cpu, title: 'Linux in a Web Worker', description: isDesktop() ? 'Each VM boots its chosen kernel and image from the app’s data folder and has its own disk and saved session.' : 'Each VM boots its chosen kernel and image from your Chrome profile and has its own disk and saved session.' },
 ] satisfies Feature[];
 
 const unkernelFeatures = [
   { icon: Cpu, title: 'Linux in WebAssembly', description: 'Run ARM64 Linux programs through an emulator and JIT compiler backed by a real Linux kernel.' },
   { icon: Monitor, title: 'Graphics and media', description: 'Use a virtual framebuffer and audio devices, with optional acceleration through browser APIs.' },
   { icon: HardDrive, title: 'Persistent disks', description: 'Store ext4 disks and save snapshots that restore suspended guests.' },
-  { icon: Usb, title: 'Browser device access', description: 'Attach supported USB, serial, and Bluetooth Low Energy devices after granting Chrome access.' },
+  { icon: Usb, title: isDesktop() ? 'Device access' : 'Browser device access', description: isDesktop() ? 'Attach supported USB, serial, and Bluetooth Low Energy devices after granting access.' : 'Attach supported USB, serial, and Bluetooth Low Energy devices after granting Chrome access.' },
 ] satisfies Feature[];
 
 function FeatureDetails({ icon: Icon, title, description }: Feature) {
@@ -129,7 +130,7 @@ function Welcome() {
             <span className="text-sm font-semibold">BrowserLinux</span>
           </div>
           <h1 id="welcome-heading" className="max-w-[15ch] text-4xl font-semibold tracking-tight sm:text-5xl lg:text-6xl">
-            Run Linux in Chrome
+            {isDesktop() ? 'Run Linux on your desktop' : 'Run Linux in Chrome'}
           </h1>
           <p className="mt-4 max-w-lg text-base leading-relaxed text-muted-foreground">
             Create and manage ARM64 Linux virtual machines on your device with unkernel.
@@ -146,10 +147,10 @@ function Welcome() {
           <h2 className="text-base font-semibold">Start your first VM</h2>
           <ol className="ml-5 list-decimal space-y-3 text-sm leading-relaxed text-muted-foreground marker:font-mono">
             <li className="pl-1">
-              Download an unkernel version in <a href={kernelSettingsPath} target="_blank" rel="noreferrer" className="font-medium text-foreground underline underline-offset-4">Extension Settings</a>, then download a linux image for it under <strong className="font-medium text-foreground">Images</strong>.
+              Download an unkernel version in <a href={kernelSettingsPath} target="_blank" rel="noreferrer" className="font-medium text-foreground underline underline-offset-4">{isDesktop() ? 'Settings' : 'Extension Settings'}</a>, then download a linux image for it under <strong className="font-medium text-foreground">Images</strong>.
             </li>
             <li className="pl-1">
-              Choose <strong className="font-medium text-foreground">Create VM</strong> in the side panel and select the downloaded kernel and image under <strong className="font-medium text-foreground">Boot</strong>.
+              Choose <strong className="font-medium text-foreground">Create VM</strong> {isDesktop() ? 'in the manager' : 'in the side panel'} and select the downloaded kernel and image under <strong className="font-medium text-foreground">Boot</strong>.
             </li>
             <li className="pl-1">
               Click <strong className="font-medium text-foreground">Start</strong> to boot the VM, then open <strong className="font-medium text-foreground">Console</strong> for a

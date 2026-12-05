@@ -5,6 +5,7 @@ import { SettingsGroup } from '@/components/settings-controls';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { browserLinuxRepository } from '@/lib/browserlinux';
+import { isDesktop } from '@/lib/is-desktop';
 import { unkernelReleasesUrl } from '@/lib/unkernel-release';
 
 export function AboutSettings() {
@@ -22,7 +23,7 @@ export function AboutSettings() {
         </div>
         <dl className="grid gap-4 border-t px-4 py-4 sm:grid-cols-2 sm:px-5">
           <div>
-            <dt className="text-xs text-muted-foreground">Extension version</dt>
+            <dt className="text-xs text-muted-foreground">{isDesktop() ? 'Version' : 'Extension version'}</dt>
             <dd className="mt-1 font-mono text-sm">{manifest.version}</dd>
           </div>
           {manifest.minimum_chrome_version && <div>

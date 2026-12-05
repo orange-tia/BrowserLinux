@@ -35,7 +35,7 @@ export async function prepareUnkernelAssets() {
   if (!source.includes(audioStart)) throw new Error('The pinned unkernel SDK has a different audio startup check.');
   const web = externalizeWorkers(source)
     // Chrome permits playback in the offscreen extension document, which cannot receive gestures.
-    .replace(audioStart, `${audioStart}\n\tif (location.protocol === 'chrome-extension:' && location.pathname === '/vm-host.html') return true;`)
+    .replace(audioStart, `${audioStart}\n\tif (globalThis.__browserlinuxHostAudio) return true;\n\tif (location.protocol === 'chrome-extension:' && location.pathname === '/vm-host.html') return true;`)
     .replace(/const (AUDIO_WORKLET|CAPTURE_WORKLET) = `\n([\s\S]*?)\n`;/g, (_match, name: string, contents: string) => {
       const file = name === 'AUDIO_WORKLET' ? 'playback-worklet.mjs' : 'capture-worklet.mjs';
       const script = contents.replace(/\$\{([A-Z_]+)\}/g, (_reference, constant: string) => {

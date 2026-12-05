@@ -1,3 +1,4 @@
+import { isDesktop } from '@/lib/is-desktop';
 import type { VmAllocation } from '@/lib/vm-kernel';
 import type { GlobalSettings } from '@/lib/global-settings';
 import type { HostResources } from '@/lib/host-resources';
@@ -19,7 +20,7 @@ export class VmResources {
     const memoryLimit = limits.maxMemoryMiB || host.memoryMiB;
     if (cpus > cpuLimit || memoryMiB > memoryLimit) {
       const wanted = cpus > cpuLimit ? `${cpus} of ${cpuLimit} allowed vCPUs` : `${Math.ceil(memoryMiB)} of ${memoryLimit} allowed MiB of guest RAM`;
-      throw new Error(`Starting this VM needs ${wanted}. Adjust its allocation or change the resource budget in Extension settings.`);
+      throw new Error(`Starting this VM needs ${wanted}. Adjust its allocation or change the resource budget in ${isDesktop() ? 'Settings' : 'Extension settings'}.`);
     }
     this.#active.set(vmId, allocation);
   }

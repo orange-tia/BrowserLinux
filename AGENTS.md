@@ -5,6 +5,7 @@
 - `entrypoints/` contains the WXT service worker and Chrome pages for the side panel, setup, extension options, per-VM settings, console, and display. The offscreen page in `entrypoints/vm-host/` owns VM runtimes and workers so guests can keep running after their views close.
 - `components/` contains shared React UI, with shadcn primitives in `components/ui/`. Theme tokens and Tailwind imports live in `styles/global.css`. Static icons and notices live in `public/`.
 - `lib/` holds shared settings, the VM catalog, messaging, and storage. `build/unkernel-assets.ts` packages the SDK, while the extension downloads kernels and their associated Linux images from unkernel releases.
+- `desktop/` is the Electron app. It loads the same pages and VM host, and keeps catalogs on disk under Application Support.
 
 ## Build and Development
 
@@ -15,6 +16,7 @@ Use Bun and Chrome 137 or later.
 - `bun run compile` checks TypeScript types.
 - `bun run build` creates the unpacked extension in `.output/chrome-mv3`. Load it from `chrome://extensions` with Developer mode enabled.
 - `bun run zip` creates a packaged extension archive.
+- `bun run desktop:dev` starts the Electron app. `bun run desktop:build` packages a macOS zip and dmg.
 
 ## Coding Style
 

@@ -3,6 +3,7 @@ import { ConfirmAction } from '@/components/confirm-action';
 import { SettingsGroup } from '@/components/settings-controls';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { isDesktop } from '@/lib/is-desktop';
 import { useVmAction } from '@/lib/use-vm-action';
 import type { DiskStatus } from '@/lib/vm-protocol';
 import { Actions, type LiveControlProps } from './control-actions';
@@ -40,11 +41,11 @@ export function StorageControls({ connection, vm, vmName, report }: LiveControlP
   }
 
   return (
-    <SettingsGroup title="Browser storage">
+    <SettingsGroup title={isDesktop() ? 'App storage' : 'Browser storage'}>
       <dl className="grid grid-cols-2 gap-4 px-4 py-4 sm:grid-cols-4 sm:px-5">
         {([
           ['Disk capacity', bytes(disk?.size)], ['Data on disk', bytes(disk?.bytes)],
-          ['Browser usage', bytes(disk?.usage)], ['Browser quota', bytes(disk?.quota)],
+          [isDesktop() ? 'Storage used' : 'Browser usage', bytes(disk?.usage)], [isDesktop() ? 'Storage quota' : 'Browser quota', bytes(disk?.quota)],
         ] as const).map(([label, value]) => (
           <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 font-mono text-sm">{value}</dd></div>
         ))}
@@ -83,7 +84,7 @@ export function StorageControls({ connection, vm, vmName, report }: LiveControlP
         {busy && <span role="status" className="text-xs text-muted-foreground">Working…</span>}
       </Actions>
       <p className="px-4 py-3 text-xs leading-relaxed text-muted-foreground sm:px-5">
-        Saved in Chrome’s origin-private file system{disk?.persistent ? ' with persistent storage.' : '.'}
+        Saved in {isDesktop() ? 'the app’s private storage' : 'Chrome’s origin-private file system'}{disk?.persistent ? ' with persistent storage.' : '.'}
         {!canReplaceDisk && ' Power off the VM and discard any saved session before replacing the disk.'}
       </p>
     </SettingsGroup>

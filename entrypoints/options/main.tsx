@@ -8,6 +8,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { OpenVmManagerButton } from '@/components/open-vm-manager-button';
 import { CountSelect, SettingRow, SettingsAlert, SettingsGroup, SettingsMenuButton, Toggle } from '@/components/settings-controls';
 import { defaultGlobalSettings, loadGlobalSettings, saveGlobalSettings, type GlobalSettings } from '@/lib/global-settings';
+import { isDesktop } from '@/lib/is-desktop';
 import { useExtensionTheme } from '@/lib/use-settings';
 import type { Feedback } from '@/lib/use-vm-action';
 import { cn } from '@/lib/utils';
@@ -29,7 +30,7 @@ const categories = [
 type Category = (typeof categories)[number]['id'];
 const fontSizes = [11, 12, 13, 14, 15, 16, 18, 20, 22, 24];
 
-function Options() {
+export function Options({ embedded = false }: { embedded?: boolean }) {
   const [category, setCategory] = useState<Category>(() => categories.find(({ id }) => `#${id}` === location.hash)?.id ?? 'appearance');
   const [imageKernel, setImageKernel] = useState(() => new URLSearchParams(location.search).get('kernel') ?? '');
   const [settings, setSettings] = useState(defaultGlobalSettings);
@@ -37,7 +38,12 @@ function Options() {
   const [feedback, setFeedback] = useState<Feedback>();
   const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
+  const desktop = isDesktop();
+  const settingsTitle = desktop ? 'Settings' : 'Extension Settings';
   const selected = categories.find(({ id }) => id === category)!;
+  const description = desktop && category === 'appearance'
+    ? 'Choose the app theme and console appearance.'
+    : selected.description;
   const libraryPage = category === 'kernels' || category === 'images';
   const dirty = !!saved && saved !== settings && JSON.stringify(saved) !== JSON.stringify(settings);
   const success = feedback?.error ? undefined : feedback?.text;
@@ -97,13 +103,13 @@ function Options() {
   }
 
   return (
-    <div className="settings-layout min-h-dvh">
+    <div className={embedded ? 'settings-layout h-full min-h-0 overflow-hidden [&_.settings-rail]:md:h-full' : 'settings-layout min-h-dvh'}>
       <aside className="settings-rail">
         <div className="flex items-center gap-3 px-5 pt-6 pb-4 md:px-6 md:pt-8">
           <BrandLogo />
-          <h1 className="text-xl font-semibold tracking-tight">Extension Settings</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{settingsTitle}</h1>
         </div>
-        <nav aria-label="Extension Settings" className="grid grid-cols-2 gap-1 px-3 pb-4 md:block">
+        <nav aria-label={settingsTitle} className="grid grid-cols-2 gap-1 px-3 pb-4 md:block">
           {categories.map(({ id, label, icon: Icon }) => (
             <SettingsMenuButton key={id} current={id === category ? 'page' : undefined} onClick={() => select(id)}>
               <Icon aria-hidden="true" />{label}
@@ -116,7 +122,7 @@ function Options() {
         <div className="mx-auto flex min-h-full max-w-5xl flex-col px-5 pt-7 md:px-8 md:pt-11 lg:px-12">
           <div className="mb-6 border-b border-border pb-5">
             <h2 className="text-3xl font-semibold tracking-tight md:text-4xl">{selected.label}</h2>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{selected.description}</p>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{description}</p>
           </div>
           <SettingsAlert message={feedback?.error ? feedback.text : loadError} className="mb-4" />
           {category === 'about' && <AboutSettings />}
@@ -132,7 +138,7 @@ function Options() {
             <fieldset disabled={!saved || saving} className="grid min-w-0 gap-4 pb-6 disabled:opacity-70">
               {category === 'appearance' && <>
                 <SettingsGroup title="Workspace">
-                  <SettingRow label="Extension theme">
+                  <SettingRow label={desktop ? 'Theme' : 'Extension theme'}>
                     <NativeSelect value={appearance.theme} onChange={(event) => update('appearance', { theme: event.target.value as typeof appearance.theme })}>
                       <NativeSelectOption value="dark">Dark</NativeSelectOption><NativeSelectOption value="light">Light</NativeSelectOption><NativeSelectOption value="system">System</NativeSelectOption>
                     </NativeSelect>
@@ -142,7 +148,7 @@ function Options() {
                   <CountSelect label="Font size" value={terminal.fontSize} choices={[[0, 'Auto'], ...fontSizes.map((size) => [size, `${size} px`] as const)]} onChange={(fontSize) => update('terminal', { fontSize })} />
                   <SettingRow label="Terminal colors" hint="ANSI colors are available in each palette.">
                     <NativeSelect value={terminal.theme} onChange={(event) => update('terminal', { theme: event.target.value as typeof terminal.theme })}>
-                      <NativeSelectOption value="auto">Follow extension</NativeSelectOption><NativeSelectOption value="dark">Dark</NativeSelectOption><NativeSelectOption value="light">Light</NativeSelectOption>
+                      <NativeSelectOption value="auto">{desktop ? 'Follow app' : 'Follow extension'}</NativeSelectOption><NativeSelectOption value="dark">Dark</NativeSelectOption><NativeSelectOption value="light">Light</NativeSelectOption>
                     </NativeSelect>
                   </SettingRow>
                 </SettingsGroup>
@@ -172,4 +178,6 @@ function Options() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Options />);
+if (location.pathname === '/options.html' || location.pathname.endsWith('/options/index.html')) {
+  createRoot(document.getElementById('root')!).render(<Options />);
+}

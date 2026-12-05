@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { installBackground } from '@/lib/background-app';
 import type { VmRecord } from '@/lib/vm-catalog';
 import { isVmId } from '@/lib/vm-id';
 import {
@@ -164,3 +165,34 @@ browser.runtime.onConnect.addListener((port) => {
     disconnect();
   });
 });
+
+export function hasBusyVm() {
+  for (const runtime of runtimes.values()) {
+    const phase = runtime.state.phase;
+    if (phase === 'starting' || phase === 'running' || phase === 'suspending' || phase === 'stopping') return true;
+  }
+  return false;
+}
+
+export async function syncRunningDisks() {
+  await Promise.all([...runtimes.values()].map((runtime) => runtime.syncDisk()));
+}
+
+interface DesktopHost {
+  onHostCommand(handler: (command: string) => Promise<unknown> | unknown): void;
+  hostReady(): void;
+}
+
+const desktopHost = (globalThis as { desktop?: DesktopHost }).desktop;
+if (desktopHost?.onHostCommand) {
+  void navigator.storage.persist().catch(() => {});
+  desktopHost.onHostCommand(async (command) => {
+    if (command === 'query-running') return hasBusyVm();
+    if (command === 'sync-disks') {
+      await syncRunningDisks();
+      return true;
+    }
+  });
+  installBackground();
+  desktopHost.hostReady();
+}

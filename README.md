@@ -31,6 +31,19 @@ bun run build
    images. The kernel and image are stored for offline use.
 5. Choose **Create VM**, then select the downloaded kernel and image in **Boot**.
 
+## Desktop app
+
+BrowserLinux also runs as an Electron app, without loading a Chrome extension. The guest runtime is the same unkernel web host, so display, audio, USB, Bluetooth, microphone, and camera stay available.
+
+```sh
+bun install --frozen-lockfile
+bun run desktop:dev
+```
+
+`bun run desktop:build` writes a macOS zip and dmg under `desktop/dist`. The app stores its catalog and settings as JSON files in `~/Library/Application Support/BrowserLinux/data`. Kernels, images, data disks, and suspend snapshots stay in that app's Chromium profile, on disk, separate from Chrome. Use **Reveal Data Folder** in the app menu to open it. Export still writes a `.kwsparse.gz` backup through the system save dialog.
+
+A virtual machine created in the Chrome extension is a different origin. Export its disk from the extension, then import that backup in the desktop app.
+
 The unpacked build runs downloaded WebAssembly kernels with the packaged unkernel SDK.
 Chrome Web Store treats downloaded WebAssembly as remotely hosted code.
 [Chrome extension code policy](https://developer.chrome.com/docs/extensions/develop/migrate/remote-hosted-code)

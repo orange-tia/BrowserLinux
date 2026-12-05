@@ -14,6 +14,9 @@ stats.html
 stats-*.json
 .wxt
 web-ext.config.ts
+desktop/out
+desktop/dist
+desktop/.generated
 
 # Editor directories and files
 .vscode/*

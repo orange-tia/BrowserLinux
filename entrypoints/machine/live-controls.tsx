@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import type { SettingsSection } from '@/components/vm-settings-fields';
 import type { BootSettings } from '@/lib/boot-library';
 import { unkernelReleaseUrl } from '@/lib/unkernel-release';
+import { isDesktop } from '@/lib/is-desktop';
 import { useVmAction } from '@/lib/use-vm-action';
 import { vmPageUrl } from '@/lib/vm-route';
 import { tailnetLoginUrl, vmImageLabel, type VmSettings } from '@/lib/vm-settings';
@@ -61,7 +62,7 @@ function MediaControls({ connection, vm, report }: LiveControlProps) {
     }, kind === 'audio' ? 'Microphone authorization updated.' : 'Camera authorization updated.');
   }
   return (
-    <SettingsGroup title="Chrome device access">
+    <SettingsGroup title={isDesktop() ? 'Device access' : 'Chrome device access'}>
       <Actions>
         <Button type="button" variant="outline" size="sm" disabled={busy || !navigator.mediaDevices} onClick={() => request('audio')}>Allow microphone</Button>
         <Button type="button" variant="outline" size="sm" disabled={busy || !navigator.mediaDevices} onClick={() => request('video')}>Allow camera</Button>

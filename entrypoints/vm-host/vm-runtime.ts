@@ -131,6 +131,14 @@ export class VmRuntime {
     }
   }
 
+  async syncDisk(timeoutMs = 5000) {
+    const vm = this.#running?.vm;
+    if (!vm || this.#state.phase !== 'running') return;
+    if (!(await vm.sync({ timeout: timeoutMs }).catch(() => false))) {
+      this.#update({ diskNotice: 'The guest could not confirm that all disk writes were saved.' });
+    }
+  }
+
   #start(resume = this.#state.phase === 'suspended') {
     if (this.#lifecycle || this.#removing || this.#deletionPending) return;
     this.#state = { phase: 'starting' };

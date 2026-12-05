@@ -1,9 +1,10 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { PanelsTopLeft } from 'lucide-react';
 import { browser } from 'wxt/browser';
+import { desktopApp, isDesktop } from '@/lib/is-desktop';
 import { Button } from './ui/button';
 
-const managerUnavailable = 'Open the VM manager from the BrowserLinux toolbar button.';
+const managerUnavailable = isDesktop() ? 'Open the VM manager from the BrowserLinux window.' : 'Open the VM manager from the BrowserLinux toolbar button.';
 
 export function OpenVmManagerButton({ variant = 'outline', reportError }: {
   variant?: 'default' | 'outline';
@@ -24,13 +25,17 @@ export function OpenVmManagerButton({ variant = 'outline', reportError }: {
   }, []);
 
   function open() {
-    if (windowId === undefined) return;
     reportError('');
+    if (isDesktop()) {
+      void desktopApp()?.showView?.('machines').catch(() => reportError(managerUnavailable));
+      return;
+    }
+    if (windowId === undefined) return;
     void browser.sidePanel.open({ windowId }).catch(() => reportError(managerUnavailable));
   }
 
   return (
-    <Button type="button" variant={variant} onClick={open} disabled={windowId === undefined}>
+    <Button type="button" variant={variant} onClick={open} disabled={!isDesktop() && windowId === undefined}>
       <PanelsTopLeft aria-hidden="true" />Open VM manager
     </Button>
   );

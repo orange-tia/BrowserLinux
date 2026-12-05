@@ -1,0 +1,18 @@
+appId: dev.browserlinux.app
+productName: BrowserLinux
+directories:
+  output: desktop/dist
+files:
+  - package.json
+  - LICENSE
+  - THIRD-PARTY.md
+  - desktop/out/**/*
+asar: true
+extraMetadata:
+  main: desktop/out/main/index.js
+mac:
+  category: public.app-category.developer-tools
+  identity: null
+  target:
+    - zip
+    - dmg

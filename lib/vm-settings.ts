@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { findBootFiles, type BootSettings } from './boot-library';
+import { isDesktop } from './is-desktop';
 import { guestResourceLimits, minimumGuestMemoryMiB, type HostResources } from './host-resources';
 import { formatDistroName } from './unkernel-release';
 
@@ -116,10 +117,11 @@ export class VmSettingsError extends Error {
 export async function loadBootFiles(boot: BootSettings) {
   if (!boot.kernel) throw new VmSettingsError('boot', 'Choose a kernel version in Boot.');
   const { kernel, image } = await findBootFiles(boot);
-  if (!kernel) throw new VmSettingsError('boot', `Download unkernel ${boot.kernel} in Extension Settings → Kernels.`);
+  const settingsLabel = isDesktop() ? 'Settings' : 'Extension Settings';
+  if (!kernel) throw new VmSettingsError('boot', `Download unkernel ${boot.kernel} in ${settingsLabel} → Kernels.`);
   if (boot.mode !== 'recovery') {
     if (!boot.image) throw new VmSettingsError('boot', 'Choose a Linux image in Boot.');
-    if (!image) throw new VmSettingsError('boot', `Download ${formatDistroName(boot.image)} for this kernel in Extension Settings → Images.`);
+    if (!image) throw new VmSettingsError('boot', `Download ${formatDistroName(boot.image)} for this kernel in ${settingsLabel} → Images.`);
   }
   return { kernel, image };
 }
