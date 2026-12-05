@@ -1,8 +1,8 @@
-import { ArrowUpRight, Bluetooth, Cable, Cpu, MonitorCog, HardDrive, Monitor, Moon, Network, Settings2, Usb, Volume2, type LucideIcon } from 'lucide-react';
+import { ArrowUpRight, Bluetooth, Cable, Cpu, HardDrive, Monitor, MonitorCog, Moon, Network, Package, Settings2, Usb, Volume2, type LucideIcon } from 'lucide-react';
 import type { TailscaleStatus } from 'unkernel/web';
 import { isDesktop } from '@/lib/is-desktop';
 import { diskStepsGiB, guestResourceLimits, minimumGuestMemoryMiB, ramStepsMiB, rangedValues, type HostResources } from '@/lib/host-resources';
-import { displayResolutions, formatCpu, formatDisk, formatRam, freeWispServer, minimumDiskGiB, networkModeLabels, tailnetEnabled, type VmSettings } from '@/lib/vm-settings';
+import { displayResolutions, formatCpu, formatDisk, formatRam, freeWispServer, guestPackages, minimumDiskGiB, networkModeLabels, tailnetEnabled, type VmSettings } from '@/lib/vm-settings';
 import { CountSelect, QuantityField, SettingRow, SettingsGroup, Toggle } from './settings-controls';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -24,6 +24,7 @@ export const settingsMenu: readonly {
         { id: 'boot', label: 'Boot', description: 'Choose the kernel, Linux image, and startup mode for this VM.', icon: MonitorCog },
         { id: 'storage', label: 'Storage', description: 'Manage the data disk and its backups', icon: HardDrive },
         { id: 'network', label: 'Network', description: 'Guest connectivity, tailnet routing, and local servers', icon: Network },
+        { id: 'packages', label: 'Software', description: 'Install KDE Plasma or Kali tools inside Debian after the guest starts', icon: Package },
       ],
     },
     {
@@ -103,6 +104,26 @@ export function VmSettingsFields({ section, settings, onChange, host, exitNodes 
     }
     case 'boot':
       return <VmBootFields boot={boot} onChange={(next) => update('boot', next)} />;
+    case 'packages': {
+      const packages = guestPackages(settings);
+      const debian = boot.image === 'debian' && boot.mode !== 'recovery';
+      function setPackage(key: 'plasma' | 'kaliTools', checked: boolean) {
+        onChange({ ...settings, packages: { ...packages, [key]: checked ? 'install' : 'off' } });
+      }
+      return (
+        <SettingsGroup title="Debian packages">
+          <p className="px-4 py-3.5 text-xs leading-relaxed text-muted-foreground sm:px-5">
+            {debian
+              ? 'Install after this Debian machine starts. Networking and a data disk are required. KDE Plasma is the desktop. Kali tools come from Debian packages, not a Kali image. This can take a long time.'
+              : 'KDE Plasma and Kali tools can be installed on Debian. Choose that image in Boot.'}
+          </p>
+          <Toggle label="Install KDE Plasma" hint={packages.plasma === 'installed' ? 'Installed in this machine.' : 'Installs after the guest starts. 2 GiB of RAM is more comfortable. Open Display and run startplasma-x11 if the desktop does not appear.'}
+            checked={packages.plasma !== 'off'} disabled={packages.plasma === 'installed'} onChange={(checked) => setPackage('plasma', checked)} />
+          <Toggle label="Install Kali tools" hint={packages.kaliTools === 'installed' ? 'Installed from Debian packages.' : 'Installs after the guest starts. This does not turn the machine into a Kali image.'}
+            checked={packages.kaliTools !== 'off'} disabled={packages.kaliTools === 'installed'} onChange={(checked) => setPackage('kaliTools', checked)} />
+        </SettingsGroup>
+      );
+    }
     case 'storage':
       return (
         <SettingsGroup title="Persistent data disk">

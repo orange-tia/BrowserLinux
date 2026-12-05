@@ -4,7 +4,7 @@ import { Dialog } from 'radix-ui';
 import { useHostResources } from '@/lib/use-host-resources';
 import { createVm, vmName, vmNameLength, type VmRecord } from '@/lib/vm-catalog';
 import { startConsoleHash, vmPageUrl } from '@/lib/vm-route';
-import { allowLoginServer, createVmSettings, formatCpu, formatDisk, formatRam, loadBootFiles, networkModeLabels, prepareVmSettings, vmImageLabel, VmSettingsError, type VmSettings } from '@/lib/vm-settings';
+import { allowLoginServer, createVmSettings, formatCpu, formatDisk, formatRam, guestPackageLabel, loadBootFiles, networkModeLabels, prepareVmSettings, vmImageLabel, VmSettingsError, type VmSettings } from '@/lib/vm-settings';
 import { BrandLogo } from './brand-logo';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
@@ -18,6 +18,7 @@ const steps = [
   { label: 'Boot', description: 'Choose an unkernel version and a linux image to boot.', sections: ['boot'] },
   { label: 'Storage', description: 'Choose space for your files.', sections: ['storage'] },
   { label: 'Network', description: 'Connect the guest to your tailnet or a Wisp server, or keep it offline.', sections: ['network'] },
+  { label: 'Software', description: 'Optionally install KDE Plasma or Kali tools after the first boot.', sections: ['packages'] },
   { label: 'Devices', description: 'Configure the hardware available to the guest.', sections: ['display', 'sound', 'serial', 'bluetooth', 'usb'] },
   { label: 'Review', description: 'Confirm the configuration for your first boot.', sections: [] },
 ] as const satisfies readonly { label: string; description: string; sections: readonly Exclude<SettingsSection, 'general'>[] }[];
@@ -30,6 +31,7 @@ function machineSpecs(settings: VmSettings) {
     ['Memory', Number.isFinite(settings.memory.mib) ? formatRam(settings.memory.mib) : '—'],
     ['Data disk', settings.storage.enabled && Number.isFinite(settings.storage.gib) ? formatDisk(settings.storage.gib) : 'Off'],
     ['Network', networkModeLabels[settings.network.mode]],
+    ['Software', guestPackageLabel(settings)],
   ] as const;
 }
 

@@ -4,7 +4,7 @@ import { extensionIcons, type ColorScheme } from '@/lib/extension-icons';
 import { globalSettingsKey, loadGlobalSettings } from '@/lib/global-settings';
 import { loadHostResources } from '@/lib/host-resources';
 import {
-  forgetVm, loadVm, loadVmCatalog, loadVmIdentity, markVmForDeletion, saveVmIdentity, vmCatalogFromStorage, vmCatalogKey,
+  forgetVm, loadVm, loadVmCatalog, loadVmIdentity, markGuestPackagesInstalled, markVmForDeletion, saveVmIdentity, vmCatalogFromStorage, vmCatalogKey,
 } from '@/lib/vm-catalog';
 import { isVmId } from '@/lib/vm-id';
 import { errorMessage } from '@/lib/vm-protocol';
@@ -70,6 +70,13 @@ export function installBackground() {
       switch (message.type) {
         case 'vm-boot-settings': operation = bootSettings(vmId); break;
         case 'vm-save-identity': operation = saveVmIdentity(vmId, message.identity as TailscaleControlState, message.authKey); break;
+        case 'vm-save-packages':
+          operation = Promise.resolve().then(() => {
+            const sets = message.sets;
+            if (!Array.isArray(sets) || sets.some((set: unknown) => set !== 'plasma' && set !== 'kali-tools')) throw new Error('Unknown package set.');
+            return markGuestPackagesInstalled(vmId, sets);
+          });
+          break;
         case 'vm-open-console': operation = browser.tabs.create({ url: vmPageUrl('/console.html', vmId) }); break;
         case 'vm-mark-deleting': operation = markVmForDeletion(vmId); break;
         case 'vm-forget': operation = forgetVm(vmId); break;

@@ -40,6 +40,16 @@ export interface VmSettings {
   bluetooth: { enabled: boolean; services: string };
   usb: { ports: number; reconnect: boolean };
   session: { idleSeconds: number };
+  packages: GuestPackageSettings;
+}
+
+export const guestPackageSets = ['plasma', 'kali-tools'] as const;
+export type GuestPackageSet = (typeof guestPackageSets)[number];
+export type GuestPackageStatus = 'off' | 'install' | 'installed';
+
+export interface GuestPackageSettings {
+  plasma: GuestPackageStatus;
+  kaliTools: GuestPackageStatus;
 }
 
 export const displayResolutions = ['640x480', '800x600', '1024x768', '1280x720', '1600x900', '1920x1080'] as const;
@@ -63,7 +73,31 @@ export function createVmSettings(): VmSettings {
     bluetooth: { enabled: false, services: '' },
     usb: { ports: 0, reconnect: false },
     session: { idleSeconds: -1 },
+    packages: { plasma: 'off', kaliTools: 'off' },
   };
+}
+
+export function guestPackages(settings: { packages?: GuestPackageSettings }): GuestPackageSettings {
+  const packages = settings.packages;
+  const status = (value: GuestPackageStatus | undefined): GuestPackageStatus => value === 'install' || value === 'installed' ? value : 'off';
+  return { plasma: status(packages?.plasma), kaliTools: status(packages?.kaliTools) };
+}
+
+export function pendingGuestPackages(settings: { packages?: GuestPackageSettings }) {
+  const packages = guestPackages(settings);
+  const sets: GuestPackageSet[] = [];
+  if (packages.plasma === 'install') sets.push('plasma');
+  if (packages.kaliTools === 'install') sets.push('kali-tools');
+  return sets;
+}
+
+export function guestPackageLabel(settings: { packages?: GuestPackageSettings }) {
+  const packages = guestPackages(settings);
+  const names = [
+    packages.plasma === 'off' ? '' : packages.plasma === 'installed' ? 'KDE Plasma installed' : 'KDE Plasma',
+    packages.kaliTools === 'off' ? '' : packages.kaliTools === 'installed' ? 'Kali tools installed' : 'Kali tools',
+  ].filter(Boolean);
+  return names.length ? names.join(', ') : 'None';
 }
 
 export function tailnetEnabled(network: Pick<NetworkSettings, 'mode' | 'tailscaleWithWisp'>) {
@@ -117,7 +151,7 @@ export function splitList(value: string) {
 }
 
 export class VmSettingsError extends Error {
-  constructor(readonly section: 'compute' | 'boot' | 'storage' | 'network' | 'bluetooth', message: string) {
+  constructor(readonly section: 'compute' | 'boot' | 'storage' | 'network' | 'bluetooth' | 'packages', message: string) {
     super(message);
   }
 }
@@ -192,6 +226,16 @@ export function validateGuestResources(cpus: number, memoryMiB: number, host?: H
 }
 
 export function prepareVmSettings(settings: VmSettings, host?: HostResources): VmSettings {
+  const packages = guestPackages(settings);
+  const requested = pendingGuestPackages({ packages });
+  if (requested.length) {
+    if (settings.boot.mode === 'recovery' || settings.boot.image !== 'debian') {
+      throw new VmSettingsError('packages', 'KDE Plasma and Kali tools can be installed on Debian.');
+    }
+    if (settings.network.mode === 'offline') throw new VmSettingsError('network', 'Turn networking on before installing packages.');
+    if (!settings.storage.enabled) throw new VmSettingsError('storage', 'Attach a data disk so installed packages survive reboot.');
+  }
+  settings = { ...settings, packages };
   validateGuestResources(settings.cpu.cores, settings.memory.mib, host);
   if (!Number.isFinite(settings.storage.gib) || settings.storage.gib < minimumDiskGiB || settings.storage.gib > 1024) {
     throw new VmSettingsError('storage', `Enter a data disk capacity between ${minimumDiskGiB} and 1024 GiB.`);

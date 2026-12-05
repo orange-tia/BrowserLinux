@@ -4,7 +4,7 @@ import { bootAssetLock, removeBootAssetFiles, selectedImage, withBootAssetRemova
 import { isKernelTag } from './unkernel-release';
 import { isVmId } from './vm-id';
 import { savedSessionBoot } from './vm-session';
-import { loadBootFiles, withoutVmAuthKey, type VmSettings } from './vm-settings';
+import { guestPackages, loadBootFiles, withoutVmAuthKey, type GuestPackageSet, type VmSettings } from './vm-settings';
 
 export interface VmRecord {
   id: string;
@@ -118,6 +118,22 @@ export function saveVmIdentity(vmId: string, identity: TailscaleControlState, au
       writes[vmCatalogKey] = { machines: catalog.machines.map((record) => record.id === vmId ? next : record) };
     }
     await browser.storage.local.set(writes);
+  });
+}
+
+export function markGuestPackagesInstalled(vmId: string, sets: GuestPackageSet[]) {
+  return updateCatalog(async (catalog) => {
+    const vm = catalog.machines.find(({ id }) => id === vmId);
+    if (!vm || vm.deleting) return;
+    const packages = guestPackages(vm.settings);
+    const next = { ...packages };
+    if (sets.includes('plasma') && next.plasma === 'install') next.plasma = 'installed';
+    if (sets.includes('kali-tools') && next.kaliTools === 'install') next.kaliTools = 'installed';
+    if (next.plasma === packages.plasma && next.kaliTools === packages.kaliTools) return;
+    const settings: VmSettings = { ...vm.settings, packages: next };
+    await browser.storage.local.set({
+      [vmCatalogKey]: { machines: catalog.machines.map((record) => record.id === vmId ? { ...record, settings } : record) },
+    });
   });
 }
 

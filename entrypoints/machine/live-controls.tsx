@@ -142,19 +142,24 @@ function Diagnostics({ connection, vm, vmId, boot, report }: VmControlProps & { 
   );
 }
 
-export function LiveControls({ section, settings, vmName, boot, ...props }: VmControlProps & {
+export function LiveControls({ section, settings, vmName, boot, vm, ...props }: VmControlProps & {
   section: SettingsSection;
   settings: VmSettings;
   vmName: string;
   boot: BootSettings;
 }) {
   switch (section) {
-    case 'general': return <Diagnostics boot={boot} {...props} />;
-    case 'storage': return <StorageControls vmName={vmName} {...props} />;
-    case 'serial': case 'usb': case 'bluetooth': return <PeripheralControls key={section} kind={section} settings={settings} {...props} />;
-    case 'network': return <NetworkControls {...props} />;
-    case 'sound': return <MediaControls {...props} />;
-    case 'session': return <SessionControls {...props} />;
+    case 'general': return <Diagnostics boot={boot} vm={vm} {...props} />;
+    case 'storage': return <StorageControls vmName={vmName} vm={vm} {...props} />;
+    case 'serial': case 'usb': case 'bluetooth': return <PeripheralControls key={section} kind={section} settings={settings} vm={vm} {...props} />;
+    case 'network': return <NetworkControls vm={vm} {...props} />;
+    case 'packages': return vm.taskNotice ? (
+      <SettingsGroup title="Install status">
+        <p role="status" className="px-4 py-3.5 text-xs leading-relaxed wrap-anywhere text-muted-foreground sm:px-5">{vm.taskNotice}</p>
+      </SettingsGroup>
+    ) : null;
+    case 'sound': return <MediaControls vm={vm} {...props} />;
+    case 'session': return <SessionControls vm={vm} {...props} />;
     case 'display': return (
       <SettingsGroup title="Guest screen">
         <Actions><Button type="button" variant="outline" size="sm" onClick={() => void browser.tabs.create({ url: vmPageUrl('/display.html', props.vmId) })}>Open display</Button></Actions>

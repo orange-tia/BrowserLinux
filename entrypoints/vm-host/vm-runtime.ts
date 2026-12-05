@@ -9,7 +9,7 @@ import { vmStorageName } from '@/lib/vm-id';
 import { startVmKernel } from '@/lib/vm-kernel';
 import type { VmPage } from '@/lib/vm-route';
 import { clearSavedSession, hasSavedSession, loadSavedSession, storeSavedSession } from '@/lib/vm-session';
-import { requiresVmReboot, withoutVmAuthKey, type VmSettings } from '@/lib/vm-settings';
+import { pendingGuestPackages, requiresVmReboot, withoutVmAuthKey, type GuestPackageSet, type VmSettings } from '@/lib/vm-settings';
 import {
   errorMessage, type DisplayInput, type ViewEvent, type ViewRequest,
   type VmCommand, type VmCommandResult, type VmControlAction, type VmState,
@@ -84,6 +84,7 @@ export class VmRuntime {
     if (this.#state.phase === 'starting') this.#startingSettings = settings;
     if (!this.#running) return;
     this.#applyLiveSettings(settings);
+    if (this.#state.phase === 'running') this.#installPending(this.#running.vm, settings);
     const settingsChanged = requiresVmReboot(this.#running.settings, settings);
     if (settingsChanged !== this.#state.settingsChanged) this.#update({ settingsChanged });
     this.#scheduleIdleSuspend();
@@ -132,14 +133,30 @@ export class VmRuntime {
     }
   }
 
-  #installGuest(set: 'plasma' | 'kali-tools', vm: WorkerKernel) {
+  #installPending(vm: WorkerKernel, settings: VmSettings) {
+    const sets = pendingGuestPackages(settings);
+    if (!sets.length || this.#installing) return;
+    if (settings.boot.mode === 'recovery' || settings.boot.image !== 'debian') return;
+    if (settings.network.mode === 'offline') {
+      this.#update({ taskNotice: 'Turn networking on and reboot to install the selected packages.' });
+      return;
+    }
+    try {
+      this.#installGuest(sets, vm);
+    } catch (error) {
+      this.#update({ taskNotice: errorMessage(error) });
+    }
+  }
+
+  #installGuest(sets: GuestPackageSet[], vm: WorkerKernel) {
+    if (!sets.length) return;
     if (this.#installing) throw new Error('A package install is already running.');
     if (this.#state.network?.mode === 'offline') throw new Error('Turn networking on and reboot before installing packages.');
     if (this.#state.hardware?.boot.image !== 'debian') throw new Error('Package install is available on Debian.');
-    const label = set === 'plasma' ? 'KDE Plasma' : 'Kali tools';
-    const packages = set === 'plasma'
-      ? 'plasma-desktop'
-      : 'nmap tcpdump netcat-openbsd aircrack-ng hydra john';
+    const label = sets.map((set) => set === 'plasma' ? 'KDE Plasma' : 'Kali tools').join(' and ');
+    const packages = sets.flatMap((set) => set === 'plasma'
+      ? ['plasma-desktop']
+      : ['nmap', 'tcpdump', 'netcat-openbsd', 'aircrack-ng', 'hydra', 'john']).join(' ');
     this.#installing = true;
     this.#update({ taskNotice: `Installing ${label}… This can take a long time.` });
     const script = `export DEBIAN_FRONTEND=noninteractive; apt-get update && apt-get install -y ${packages}`;
@@ -147,13 +164,20 @@ export class VmRuntime {
       this.#installing = false;
       const failed = result.exitCode !== 0;
       const detail = failed ? (result.stderr || result.stdout).trim().slice(-500) : '';
+      const notes = [
+        sets.includes('plasma') ? 'Open Display, then run startplasma-x11 from the console if the desktop does not appear.' : '',
+        sets.includes('kali-tools') ? 'Kali tools come from Debian packages, not a Kali image.' : '',
+      ].filter(Boolean).join(' ');
       this.#update({
         taskNotice: failed
           ? `${label} install failed${result.exitCode != null ? ` (exit ${result.exitCode})` : ''}. ${detail}`
-          : set === 'plasma'
-            ? 'KDE Plasma installed. Open Display, then run startplasma-x11 from the console if the desktop does not appear.'
-            : 'Kali tools installed from Debian packages. This is not a Kali image.',
+          : `${label} installed. ${notes}`,
       });
+      if (!failed) {
+        void browser.runtime.sendMessage({ type: 'vm-save-packages', vmId: this.id, sets }).then((response) => {
+          if (response?.error) this.#update({ taskNotice: `${label} installed. The choice could not be saved: ${response.error}` });
+        }, () => {});
+      }
     }, (error: unknown) => {
       this.#installing = false;
       this.#update({ taskNotice: errorMessage(error) });
@@ -318,7 +342,7 @@ export class VmRuntime {
         running.camera?.retry();
         return;
       case 'guest-install':
-        this.#installGuest(command.set, vm);
+        this.#installGuest([command.set], vm);
         return;
       case 'tailscale-logout':
         if (!vm.tailscale) throw new Error('Tailscale is disabled in this session.');
@@ -458,6 +482,7 @@ export class VmRuntime {
         hardware: { ...allocation, boot: settings.boot, transport: vm.transport, display: !!vm.display, audio: !!runtime.audio },
       });
       this.#scheduleIdleSuspend();
+      this.#installPending(vm, latest);
 
       const { kind, reason } = await vm.exited;
       if (kind !== 'halt' && kind !== 'stopped') throw new Error(reason || `The guest exited (${kind}).`);
