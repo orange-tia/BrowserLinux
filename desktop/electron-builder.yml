@@ -13,6 +13,7 @@ extraMetadata:
 mac:
   category: public.app-category.developer-tools
   identity: null
+  icon: desktop/.generated/icon.icns
   target:
     - zip
     - dmg

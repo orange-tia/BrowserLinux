@@ -13,7 +13,7 @@
     "compile": "tsc --noEmit",
     "postinstall": "wxt prepare",
     "desktop:dev": "electron-vite dev --config desktop/electron.vite.config.ts",
-    "desktop:build": "electron-vite build --config desktop/electron.vite.config.ts && electron-builder --config desktop/electron-builder.yml --publish never"
+    "desktop:build": "bun desktop/make-icon.ts && electron-vite build --config desktop/electron.vite.config.ts && electron-builder --config desktop/electron-builder.yml --publish never"
   },
   "dependencies": {
     "@xterm/addon-fit": "0.11.0",

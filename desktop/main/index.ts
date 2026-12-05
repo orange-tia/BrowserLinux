@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cpus, totalmem } from 'node:os';
 import {
-  app, BrowserWindow, dialog, ipcMain, Menu, screen, shell,
+  app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, screen, shell,
 } from 'electron';
 import { appOrigin, appUrl, currentOrigin, pagePath, setRuntimeOrigin, type AppPage } from '../pages';
 import { currentPicker, installDevicePermissions, resolvePick, watchBluetooth } from './devices';
@@ -355,10 +355,13 @@ function finishSave() {
 }
 
 function installMenu() {
+  const icon = iconPath();
+  if (!app.isPackaged && process.platform === 'darwin' && existsSync(icon)) app.dock.setIcon(nativeImage.createFromPath(icon));
   app.setAboutPanelOptions({
     applicationName: 'BrowserLinux',
     applicationVersion: app.getVersion(),
     copyright: 'MIT License',
+    iconPath: icon,
   });
   const reveal = {
     label: 'Reveal Data Folder',
