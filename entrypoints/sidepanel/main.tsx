@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowUpRight, ChevronDown, CircleAlert, Plus, Search, Server, Settings } from 'lucide-react';
 import { Collapsible } from 'radix-ui';
@@ -163,71 +163,36 @@ function SidePanel({ wide = false }: { wide?: boolean }) {
 
 type ShellView = DesktopView | 'distros';
 
-function PanelButton({ pressed, children, className, ...props }: ComponentProps<'button'> & { pressed?: boolean }) {
-  return (
-    <button type="button" aria-pressed={pressed} className={`inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm text-white/90 hover:bg-white/10 ${pressed ? 'bg-[#3daee9]/30 text-white ring-1 ring-[#3daee9]/70' : ''} ${className ?? ''}`} {...props}>
-      {children}
-    </button>
-  );
-}
-
 function DesktopShell() {
   const [view, setView] = useState<ShellView>(() => location.hash === '#settings' ? 'settings' : location.hash === '#distros' ? 'distros' : 'machines');
-  const [launcher, setLauncher] = useState(false);
-  const [clock, setClock] = useState(() => new Date());
   useEffect(() => desktopApp()?.onNavigate?.((next) => setView(next)), []);
-  useEffect(() => {
-    const timer = setInterval(() => setClock(new Date()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
   function show(next: ShellView) {
     setView(next);
-    setLauncher(false);
     const url = new URL(location.href);
     url.hash = next === 'machines' ? '' : next;
     history.replaceState(null, '', url);
   }
-  const time = clock.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const date = clock.toLocaleDateString([], { month: 'numeric', day: 'numeric', year: 'numeric' });
   return (
-    <div className="relative flex h-dvh flex-col bg-[radial-gradient(circle_at_top,#1e4d6b,#0b1c2c_55%,#071018)] text-white">
-      <div className="min-h-0 flex-1 p-3 pb-2">
-        <section className="flex h-full flex-col overflow-hidden rounded-lg border border-white/15 bg-background text-foreground shadow-2xl">
-          <header className="flex h-9 shrink-0 items-center gap-2 border-b bg-zinc-900 px-2 text-xs text-zinc-100">
-            <span className="size-2.5 rounded-full bg-[#3daee9]" aria-hidden="true" />
-            <span className="font-medium">{view === 'distros' ? 'Distros' : view === 'settings' ? 'Settings' : 'Machines'}</span>
-            <span className="text-zinc-400">Plasma desktop</span>
-          </header>
-          <div className="min-h-0 flex-1">
-            {view === 'settings' ? <Options embedded /> : view === 'distros' ? <DistrosView onCreated={() => show('machines')} /> : <SidePanel wide />}
-          </div>
-        </section>
+    <div className="flex h-dvh bg-background">
+      <aside className="flex w-56 shrink-0 flex-col border-r bg-surface px-3 py-4">
+        <div className="px-2">
+          <BrandLogo label="BrowserLinux" className="size-10" />
+        </div>
+        <nav aria-label="BrowserLinux" className="mt-6 grid gap-1">
+          <Button type="button" variant={view === 'machines' ? 'default' : 'ghost'} className="justify-start" onClick={() => show('machines')}>
+            <Server aria-hidden="true" />Machines
+          </Button>
+          <Button type="button" variant={view === 'distros' ? 'default' : 'ghost'} className="justify-start" onClick={() => show('distros')}>
+            <Search aria-hidden="true" />Distros
+          </Button>
+          <Button type="button" variant={view === 'settings' ? 'default' : 'ghost'} className="justify-start" onClick={() => show('settings')}>
+            <Settings aria-hidden="true" />Settings
+          </Button>
+        </nav>
+      </aside>
+      <div className="min-w-0 flex-1">
+        {view === 'settings' ? <Options embedded /> : view === 'distros' ? <DistrosView onCreated={() => show('machines')} /> : <SidePanel wide />}
       </div>
-      {launcher && <div className="absolute bottom-16 left-2 z-20 w-72 rounded-lg border border-white/10 bg-zinc-950/95 p-2 text-zinc-100 shadow-2xl backdrop-blur">
-        <p className="px-2 py-1.5 text-xs font-semibold text-zinc-400">Applications</p>
-        <div className="grid gap-0.5">
-          <PanelButton className="w-full justify-start" onClick={() => show('machines')}><Server aria-hidden="true" />Machines</PanelButton>
-          <PanelButton className="w-full justify-start" onClick={() => show('distros')}><Search aria-hidden="true" />Distros</PanelButton>
-          <PanelButton className="w-full justify-start" onClick={() => show('settings')}><Settings aria-hidden="true" />Settings</PanelButton>
-        </div>
-        <p className="px-2 pt-2 text-xs text-zinc-500">Kali and the other unpublished distros stay listed until unkernel ships images.</p>
-      </div>}
-      <footer className="flex h-12 shrink-0 items-center gap-1 border-t border-white/10 bg-[#1b1e20]/90 px-1.5 backdrop-blur" aria-label="Panel">
-        <PanelButton pressed={launcher} className="px-2" aria-expanded={launcher} aria-label="Application Launcher" onClick={() => setLauncher((open) => !open)}>
-          <BrandLogo className="size-6 bg-transparent" />
-        </PanelButton>
-        <span className="mx-1 h-6 w-px bg-white/15" aria-hidden="true" />
-        <PanelButton pressed={view === 'machines'} onClick={() => show('machines')}><Server aria-hidden="true" />Machines</PanelButton>
-        <PanelButton pressed={view === 'distros'} onClick={() => show('distros')}><Search aria-hidden="true" />Distros</PanelButton>
-        <PanelButton pressed={view === 'settings'} onClick={() => show('settings')}><Settings aria-hidden="true" />Settings</PanelButton>
-        <div className="ml-auto flex items-center gap-2 pr-2 text-xs text-white/85">
-          <span className="rounded-full bg-[#3daee9]/25 px-2 py-1 text-[#9bd6f5] ring-1 ring-[#3daee9]/40">Running</span>
-          <span className="text-right leading-tight">
-            <span className="block">{time}</span>
-            <span className="block text-white/60">{date}</span>
-          </span>
-        </div>
-      </footer>
     </div>
   );
 }
