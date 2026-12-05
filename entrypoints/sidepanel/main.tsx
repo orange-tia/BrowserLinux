@@ -4,6 +4,7 @@ import { ArrowUpRight, ChevronDown, CircleAlert, Plus, Search, Server, Settings 
 import { Collapsible } from 'radix-ui';
 import { browser } from 'wxt/browser';
 import { BrandLogo } from '@/components/brand-logo';
+import { SettingsMenuButton } from '@/components/settings-controls';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -179,15 +180,15 @@ function DesktopShell() {
           <BrandLogo label="BrowserLinux" className="size-10" />
         </div>
         <nav aria-label="BrowserLinux" className="mt-6 grid gap-1">
-          <Button type="button" variant={view === 'machines' ? 'default' : 'ghost'} className="justify-start" onClick={() => show('machines')}>
+          <SettingsMenuButton current={view === 'machines' ? 'page' : undefined} onClick={() => show('machines')}>
             <Server aria-hidden="true" />Machines
-          </Button>
-          <Button type="button" variant={view === 'distros' ? 'default' : 'ghost'} className="justify-start" onClick={() => show('distros')}>
+          </SettingsMenuButton>
+          <SettingsMenuButton current={view === 'distros' ? 'page' : undefined} onClick={() => show('distros')}>
             <Search aria-hidden="true" />Distros
-          </Button>
-          <Button type="button" variant={view === 'settings' ? 'default' : 'ghost'} className="justify-start" onClick={() => show('settings')}>
+          </SettingsMenuButton>
+          <SettingsMenuButton current={view === 'settings' ? 'page' : undefined} onClick={() => show('settings')}>
             <Settings aria-hidden="true" />Settings
-          </Button>
+          </SettingsMenuButton>
         </nav>
       </aside>
       <div className="min-w-0 flex-1">
