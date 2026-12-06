@@ -100,7 +100,7 @@ export class VmRuntime {
   async receive(view: View, request: ViewRequest): Promise<VmCommandResult> {
     switch (request.type) {
       case 'open-console':
-        if (view.page === '/console.html') {
+        if (viewHasConsole(view.page)) {
           view.consoleOpen = true;
           view.send({ type: 'terminal-data', data: this.#consoleLog });
         }
