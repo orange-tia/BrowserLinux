@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Play, Power, RotateCw } from 'lucide-react';
+import { browser } from 'wxt/browser';
 import { BrandLogo } from '@/components/brand-logo';
 import { OpenVmManagerButton } from '@/components/open-vm-manager-button';
 import { SettingRow, SettingsAlert, SettingsGroup, SettingsMenuButton } from '@/components/settings-controls';
@@ -15,6 +16,7 @@ import { useVmAction, type Feedback } from '@/lib/use-vm-action';
 import { useVmView } from '@/lib/use-vm-view';
 import { cn } from '@/lib/utils';
 import { errorMessage, type VmControlAction, type VmState } from '@/lib/vm-protocol';
+import { vmPageUrl } from '@/lib/vm-route';
 import { allowLoginServer, formatRam, prepareVmSettings, vmImageLabel, VmSettingsError } from '@/lib/vm-settings';
 import { LiveControls } from './live-controls';
 import { registerBluetoothBridge } from './bluetooth-picker';
@@ -136,7 +138,10 @@ export function VmEditor({ machine }: { machine: VmRecord }) {
             {vm.hardware && vm.phase === 'running' && <span className="ml-auto font-mono text-[10px] text-muted-foreground">{vm.hardware.cpus} vCPU · {formatRam(vm.hardware.memoryMiB)}</span>}
           </p>
           {!machine.deleting && <div className="mt-3 grid grid-cols-2 gap-2">
-            {inactive && <Button type="button" size="sm" disabled={!connection || busy} onClick={() => control('start')}>
+            {inactive && <Button type="button" size="sm" disabled={!connection || busy} onClick={() => void perform(async () => {
+              await connection?.request({ type: 'vm-control', vmId: machine.id, action: 'start' });
+              await browser.tabs.create({ url: vmPageUrl('/session.html', machine.id) });
+            })}>
               <Play aria-hidden="true" />{vm.phase === 'suspended' ? 'Resume' : 'Start'}
             </Button>}
             {vm.phase === 'running' && <>

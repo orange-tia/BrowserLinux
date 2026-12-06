@@ -7,7 +7,7 @@ import type { HostResources } from '@/lib/host-resources';
 import type { VmRecord } from '@/lib/vm-catalog';
 import { vmStorageName } from '@/lib/vm-id';
 import { startVmKernel } from '@/lib/vm-kernel';
-import type { VmPage } from '@/lib/vm-route';
+import { viewHasConsole, viewHasDisplay, type VmPage } from '@/lib/vm-route';
 import { clearSavedSession, hasSavedSession, loadSavedSession, storeSavedSession } from '@/lib/vm-session';
 import { pendingGuestPackages, requiresVmReboot, withoutVmAuthKey, type GuestPackageSet, type VmSettings } from '@/lib/vm-settings';
 import {
@@ -75,7 +75,7 @@ export class VmRuntime {
 
   disconnect(view: View) {
     this.#views.delete(view);
-    if (view.page === '/display.html') this.#running?.vm.evdev?.releaseAll();
+    if (viewHasDisplay(view.page)) this.#running?.vm.evdev?.releaseAll();
     if (view.bluetoothChannel) void this.#running?.peripherals.detachBluetoothBridge(view.bluetoothChannel).catch(() => {});
     this.#scheduleIdleSuspend();
   }
@@ -98,19 +98,19 @@ export class VmRuntime {
   async receive(view: View, request: ViewRequest): Promise<VmCommandResult> {
     switch (request.type) {
       case 'open-console':
-        if (view.page === '/console.html') {
+        if (viewHasConsole(view.page)) {
           view.consoleOpen = true;
           view.send({ type: 'terminal-data', data: this.#consoleLog });
         }
         break;
       case 'terminal-input':
-        if (view.page === '/console.html') this.#running?.vm.write(request.data);
+        if (viewHasConsole(view.page)) this.#running?.vm.write(request.data);
         break;
       case 'terminal-resize':
-        if (view.page === '/console.html') this.#running?.vm.resize(request.cols, request.rows);
+        if (viewHasConsole(view.page)) this.#running?.vm.resize(request.cols, request.rows);
         break;
       case 'display-input':
-        if (view.page === '/display.html') this.#displayInput(request.input);
+        if (viewHasDisplay(view.page)) this.#displayInput(request.input);
         break;
       case 'vm-request': return this.#command(view, request.command);
     }
@@ -297,13 +297,13 @@ export class VmRuntime {
   async #command(view: View, command: VmCommand): Promise<VmCommandResult> {
     await this.#ready;
     const running = this.#running;
-    if (view.page === '/display.html' && command.type === 'display-frame') {
+    if (viewHasDisplay(view.page) && command.type === 'display-frame') {
       return this.#frame(running?.vm, command.since);
     }
     if (view.page === '/preview.html' && command.type === 'preview-fetch' && view.port && running) {
       return fetchGuestPage(running.vm, view.port, command.path);
     }
-    if (view.page === '/console.html' && command.type === 'vm-control' && command.vmId === this.id && command.action === 'start') {
+    if (viewHasConsole(view.page) && command.type === 'vm-control' && command.vmId === this.id && command.action === 'start') {
       return this.control('start');
     }
     if (view.page !== '/machine.html') throw new Error('This action is available in VM settings.');
@@ -470,7 +470,7 @@ export class VmRuntime {
       this.#running = { ...runtime, settings: applied, peripherals };
       void peripherals.restore().catch((error: unknown) => { this.#log += '\n' + errorMessage(error); });
       if (saved) await clearSavedSession(this.id);
-      if (global.startup.openConsole && !this.#views.values().some(({ page }) => page === '/console.html')) {
+      if (global.startup.openConsole && !this.#views.values().some(({ page }) => viewHasConsole(page))) {
         void browser.runtime.sendMessage({ type: 'vm-open-console', vmId: this.id }).catch(() => {});
       }
       const latest = this.#startingSettings ?? configured;
