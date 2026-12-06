@@ -28,7 +28,6 @@ jobs:
     timeout-minutes: 240
     env:
       KW_RELEASE: "1"
-      KW_SMP: "0"
     steps:
       - name: Check out unkernel
         uses: actions/checkout@v4
@@ -66,6 +65,11 @@ jobs:
           kernel/build.sh kernel
           ls -la vendor/build/kernel/
 
+      - name: Build the wasm64 SMP kernel
+        run: |
+          kernel/build.sh smp
+          ls -la vendor/build/kernel/vmlinux vendor/build/kernel-smp/vmlinux
+
       - name: Lower and build the base initramfs
         run: |
           mkdir -p out
@@ -87,6 +91,7 @@ jobs:
           node kernel/tools/bundle.mjs vendor/build/kernel/vmlinux out/base.cpio \
             --datadisk out/kwdata.kwsparse.gz \
             --cmdline "console=hvc0 rdinit=/init" \
+            --smp vendor/build/kernel-smp/vmlinux --smp-patch out/up.kwpatch \
             -o out/unkernel64.wasm
 
       - name: Verify memory64 and summarize
@@ -100,15 +105,18 @@ jobs:
           if (!features) throw new Error('the module has no target_features section');
           const text = Buffer.from(features).toString('latin1');
           if (!text.includes('memory64')) throw new Error('the module is not memory64: ' + JSON.stringify(text));
+          const [patch] = WebAssembly.Module.customSections(mod, 'unkernel.kernel.smp.kwpatch');
+          if (!patch || patch.byteLength === 0) throw new Error('the bundle has no SMP patch (unkernel.kernel.smp.kwpatch) section');
           const sha256 = createHash('sha256').update(bytes).digest('hex');
           const meta = {
             ref: process.env.GITHUB_REF_NAME || 'manual',
             size: bytes.length,
             sha256,
             memory64: true,
+            smp: true,
           };
           require('node:fs').writeFileSync('out/meta.json', JSON.stringify(meta, null, 2) + '\n');
-          console.log('unkernel64.wasm', bytes.length, 'bytes, sha256', sha256, '— memory64 confirmed');
+          console.log('unkernel64.wasm', bytes.length, 'bytes, sha256', sha256, '— memory64 confirmed,', patch.byteLength, 'bytes of SMP patch');
           EOF
 
       - name: Fetch the release's distros.json
