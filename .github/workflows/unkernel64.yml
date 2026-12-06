@@ -68,6 +68,7 @@ jobs:
 
       - name: Lower and build the base initramfs
         run: |
+          mkdir -p out
           kernel/build.sh lower
           kernel/build.sh base
           cp vendor/build/initramfs/base.cpio out/base.cpio
