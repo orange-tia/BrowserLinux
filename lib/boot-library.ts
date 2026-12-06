@@ -4,6 +4,8 @@ export interface BootSettings {
   kernel: string;
   image: string;
   mode: 'normal' | 'safe' | 'recovery';
+  /** Where the machine runs: the VM host in the background (default), or the desktop window, upstream style. */
+  runtime?: 'host' | 'desktop';
 }
 
 export interface BootAsset {
@@ -15,6 +17,8 @@ interface KernelMetadata {
   publishedAt: string;
   kernel: ReleaseAsset;
   images: DistroImage[];
+  /** Sideloaded kernels: the release tag whose images pair with this kernel. */
+  sourceTag?: string;
 }
 
 export interface InstalledKernel {
@@ -187,6 +191,116 @@ export async function downloadKernel(release: KernelRelease, signal: AbortSignal
   notifyBootLibrary();
 }
 
+/**
+ * Sideload a kernel file (for example a wasm64 build) under
+ * `<sourceTag>-wasm64`, pairing it with the source release's images: opening
+ * an image under the imported tag copies it from the source release.
+ */
+export async function importKernelFile(file: File, sourceTag: string, signal: AbortSignal, progress: Progress) {
+  const sourceDirectory = await kernelDirectory(sourceTag);
+  const sourceMetadata = sourceDirectory && await readMetadata(sourceDirectory);
+  if (!sourceMetadata) throw new Error('Download the source kernel first; the import pairs with its images.');
+  // Pair only the images the source release actually has downloaded: the copy
+  // below reads them from the source tag's directory.
+  const images: DistroImage[] = [];
+  for (const image of sourceMetadata.images) {
+    if (await readAsset(sourceDirectory, image)) images.push(image);
+  }
+  const tag = `${sourceTag}-wasm64`;
+  const size = file.size;
+  if (!size) throw new Error('That file is empty.');
+  await navigator.locks.request(bootAssetLock({ kernel: tag }), { signal }, async () => {
+    const library = await libraryDirectory(true);
+    const directory = await library.getDirectoryHandle(tag, { create: true });
+    try {
+      const partial = 'unkernel.wasm.partial';
+      const staging = await directory.getFileHandle(partial, { create: true }) as FileSystemFileHandle & { move(name: string): Promise<void> };
+      let writable: FileSystemWritableFileStream | undefined;
+      try {
+        writable = await staging.createWritable();
+        let written = 0;
+        const stream = file.stream();
+        const reader = stream.getReader();
+        for (;;) {
+          signal.throwIfAborted();
+          const { done, value } = await reader.read();
+          if (done) break;
+          written += value.byteLength;
+          writable.write(value);
+          progress?.(Math.min(99, Math.floor(written * 100 / size)));
+        }
+        if (written !== size) throw new Error('The kernel import was incomplete.');
+        await writable.close();
+        writable = undefined;
+        progress?.(100);
+        const imported = await staging.getFile();
+        const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', await imported.arrayBuffer()));
+        const digest = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+        signal.throwIfAborted();
+        await staging.move('unkernel.wasm');
+        await writeMetadata(directory, {
+          publishedAt: new Date().toISOString(),
+          kernel: { file: 'unkernel.wasm', size, sha256: digest },
+          images,
+          sourceTag,
+        });
+      } catch (error) {
+        await writable?.abort().catch(() => { });
+        throw error;
+      } finally {
+        await optionalFile(() => directory.removeEntry(partial));
+      }
+    } catch (error) {
+      await library.removeEntry(tag, { recursive: true }).catch(() => { });
+      throw error;
+    }
+  });
+  notifyBootLibrary();
+}
+
+/** Copy an image from the source release tag of an imported kernel. */
+async function copyAssetFromSourceTag(directory: FileSystemDirectoryHandle, metadata: KernelMetadata & { sourceTag?: string }, asset: ReleaseAsset, signal: AbortSignal, progress?: Progress) {
+  if (!metadata.sourceTag) return false;
+  const sourceDirectory = await kernelDirectory(metadata.sourceTag);
+  const source = sourceDirectory && await fileIn(sourceDirectory, asset.file);
+  if (!source || source.size !== asset.size) throw new Error(`Download ${asset.file} for the source kernel (${metadata.sourceTag}) first.`);
+  const partial = `${asset.file}.partial`;
+  const staging = await directory.getFileHandle(partial, { create: true }) as FileSystemFileHandle & { move(name: string): Promise<void> };
+  let writable: FileSystemWritableFileStream | undefined;
+  try {
+    writable = await staging.createWritable();
+    const source_ = source;
+    let received = 0;
+    const stream = source_.stream();
+    const reader = stream.getReader();
+    for (;;) {
+      signal.throwIfAborted();
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      writable.write(value);
+      progress?.(Math.min(99, Math.floor(received * 100 / asset.size)));
+    }
+    if (received !== asset.size) throw new Error(`The ${asset.file} copy was incomplete.`);
+    signal.throwIfAborted();
+    await writable.close();
+    writable = undefined;
+    progress?.(100);
+    const file = await staging.getFile();
+    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+    const digest = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    if (digest !== asset.sha256) throw new Error(`${asset.file} failed its SHA-256 check.`);
+    signal.throwIfAborted();
+    await staging.move(asset.file);
+    return true;
+  } catch (error) {
+    await writable?.abort().catch(() => { });
+    throw error;
+  } finally {
+    await optionalFile(() => directory.removeEntry(partial));
+  }
+}
+
 export async function downloadBootImage(kernel: string, image: string, signal: AbortSignal, progress: Progress) {
   await navigator.locks.request(bootAssetLock({ kernel }), { mode: 'shared', signal }, () =>
     navigator.locks.request(bootAssetLock({ kernel, image }), { signal }, async () => {
@@ -195,7 +309,10 @@ export async function downloadBootImage(kernel: string, image: string, signal: A
       if (!directory || !metadata || !(await readAsset(directory, metadata.kernel))) throw new Error('Download this kernel first.');
       const asset = metadata.images.find(({ id }) => id === image);
       if (!asset) throw new Error('This image is unavailable for the selected kernel.');
-      if (!(await readAsset(directory, asset))) await downloadAsset(directory, kernel, asset, signal, progress);
+      if (!(await readAsset(directory, asset))) {
+        const copied = metadata.sourceTag ? await copyAssetFromSourceTag(directory, metadata, asset, signal, progress) : false;
+        if (!copied) await downloadAsset(directory, kernel, asset, signal, progress);
+      }
     }));
   notifyBootLibrary();
 }
@@ -237,4 +354,27 @@ export async function removeBootAssetFiles({ kernel, image }: BootAsset) {
   const metadata = directory && await readMetadata(directory);
   const asset = metadata?.images.find(({ id }) => id === image);
   if (directory && asset) await optionalFile(() => directory.removeEntry(asset.file));
+}
+
+
+/** Whether this kernel is the wasm64 (memory64) build. */
+export function kernelIsMemory64(tag: string): boolean {
+  return tag.endsWith('-wasm64');
+}
+
+/** The wasm64 (memory64) capability of a boot-library kernel. */
+export async function kernelMemory64Capability(kernelTag: string): Promise<boolean> {
+  if (kernelIsMemory64(kernelTag)) return true;
+  try {
+    const root = await navigator.storage.getDirectory();
+    const library = await root.getDirectoryHandle('boot-library');
+    const directory = await library.getDirectoryHandle(kernelTag);
+    const metadata = JSON.parse(await (await (await directory.getFileHandle('release.json')).getFile()).text()) as { kernel: { file: string } };
+    const bytes = await (await (await directory.getFileHandle(metadata.kernel.file)).getFile()).arrayBuffer();
+    const module = await WebAssembly.compile(bytes);
+    const [features] = WebAssembly.Module.customSections(module, 'target_features');
+    return !!features && new TextDecoder().decode(features).includes('memory64');
+  } catch {
+    return false;
+  }
 }

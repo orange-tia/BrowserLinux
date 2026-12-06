@@ -45,12 +45,14 @@ interface ShmRuns {
 /** A pending wland relay connection, once the host accepted it. */
 interface VsockEntry {
   id: number;
+  settle?: () => void;
   localPort: number;
   remotePort: number;
   readable: ReadableStream<Uint8Array>;
   readFrom: ReadableStreamDefaultController<Uint8Array>;
   eof: () => void;
   gone: () => void;
+  closed: Promise<void>;
 }
 
 class HostConnection {
@@ -72,6 +74,8 @@ class HostConnection {
   private memory?: SharedArrayBuffer;
   private memoryChannel?: BroadcastChannel;
   private vsock: { port: number; pending: VsockEntry[]; idle: ((entry: VsockEntry | null) => void) | null; closed: boolean } | null = null;
+  private subStreams = new Map<number, { out: ReadableStreamDefaultController<Uint8Array>; err: ReadableStreamDefaultController<Uint8Array> }>;
+  private subEnded = new Map<number, (end: { type: 'exit'; code: number } | { type: 'signal'; signal: number } | { type: 'closed' } | { type: 'lost' }) => void>();
   private vsockStreams = new Map<number, VsockEntry>();
 
   private constructor(vmId: string, cpus: number) {
@@ -133,10 +137,19 @@ class HostConnection {
       this.vsockStreams.get(event.id)?.readFrom.enqueue(event.data);
     } else if (event.type === 'vsock-eof') {
       const entry = this.vsockStreams.get(event.id);
-      if (entry) { this.vsockStreams.delete(event.id); entry.eof(); }
+      if (entry) { this.vsockStreams.delete(event.id); entry.eof(); entry.settle?.(); }
     } else if (event.type === 'vsock-gone') {
       const entry = this.vsockStreams.get(event.id);
-      if (entry) { this.vsockStreams.delete(event.id); try { entry.readFrom.error(new Error('reset')); } catch { /* closed */ } entry.gone(); }
+      if (entry) { this.vsockStreams.delete(event.id); try { entry.readFrom.error(new Error('reset')); } catch { /* closed */ } entry.gone(); entry.settle?.(); }
+    } else if (event.type === 'sub-stdout') {
+      this.subStreams.get(event.id)?.out.enqueue(event.data);
+    } else if (event.type === 'sub-stderr') {
+      this.subStreams.get(event.id)?.err.enqueue(event.data);
+    } else if (event.type === 'sub-ended') {
+      const pipes = this.subStreams.get(event.id);
+      if (pipes) { this.subStreams.delete(event.id); try { pipes.out.close(); } catch { /* closed */ } try { pipes.err.close(); } catch { /* closed */ } }
+      this.subEnded.get(event.id)?.(event.end);
+      this.subEnded.delete(event.id);
     } else if (event.type === 'error') {
       console.error('[host]', event.message);
     }
@@ -145,12 +158,53 @@ class HostConnection {
   /** Accept a relay connection from the host: its guest-to-page side rides the channel. */
   private vsockOpen(id: number, localPort: number, remotePort: number): VsockEntry {
     let readFrom!: ReadableStreamDefaultController<Uint8Array>;
+    let settleClosed!: (value: void) => void;
     const readable = new ReadableStream<Uint8Array>({ start(c) { readFrom = c; } });
+    const closed = new Promise<void>((resolve) => { settleClosed = resolve; });
     return {
-      id, localPort, remotePort, readable, readFrom,
+      id, localPort, remotePort, readable, readFrom, closed, settle: settleClosed,
       eof: () => {},
       gone: () => {},
     };
+  }
+
+  /**
+   * A guest program on pipes (installer scripts): its streams ride the
+   * channel, stdin carries its input, and an aborted signal kills it.
+   */
+  openSubprocess(opts: {
+    file?: string; args?: readonly string[]; user?: string; cwd?: string; env?: Record<string, string>; signal?: AbortSignal;
+  }): Promise<Record<string, any>> {
+    const spawn = async () => await this.request({
+      type: 'sub-open',
+      ...(opts.file !== undefined ? { file: opts.file } : {}),
+      ...(opts.args ? { args: opts.args } : {}),
+      user: opts.user, cwd: opts.cwd, env: opts.env,
+    }) as { id: number; pid: number };
+    return spawn().then((opened) => {
+      const id = opened.id;
+      let outController!: ReadableStreamDefaultController<Uint8Array>;
+      let errController!: ReadableStreamDefaultController<Uint8Array>;
+      const stdout = new ReadableStream<Uint8Array>({ start(c) { outController = c; } });
+      const stderr = new ReadableStream<Uint8Array>({ start(c) { errController = c; } });
+      this.subStreams.set(id, { out: outController, err: errController });
+      const proc: Record<string, any> = {
+        pid: opened.pid,
+        stdin: new WritableStream<Uint8Array | string>({
+          write: (chunk) => this.request({ type: 'sub-write', id, data: chunk }).then(() => {}),
+          close: () => this.request({ type: 'sub-close', id }).catch(() => {}).then(() => {}),
+          abort: () => this.request({ type: 'sub-kill', id }).then(() => {}),
+        }),
+        stdout, stderr,
+        ended: new Promise((resolve) => {
+          this.subEnded.set(id, resolve);
+        }),
+        kill: (signal?: string) => this.request({ type: 'sub-kill', id, ...(signal ? { signal } : {}) }).then(() => {}),
+        close: async () => { await this.request({ type: 'sub-close', id }).catch(() => {}); },
+      };
+      if (opts.signal) opts.signal.addEventListener('abort', () => { void proc.kill('SIGKILL'); }, { once: true });
+      return proc;
+    });
   }
 
   /**
@@ -219,6 +273,7 @@ class HostConnection {
         const connectionOf = (entry: VsockEntry) => ({
           localPort: entry.localPort,
           remotePort: entry.remotePort,
+          closed: entry.closed,
           readable: entry.readable,
           writable: new WritableStream<Uint8Array | string>({
             write(chunk) {
@@ -229,8 +284,8 @@ class HostConnection {
               return bridge.request({ type: 'vsock-reset', id: entry.id }).then(() => {});
             },
           }),
-          close: () => { void bridge.request({ type: 'vsock-close', id: entry.id }).catch(() => {}); },
-          reset: () => { void bridge.request({ type: 'vsock-reset', id: entry.id }).catch(() => {}); },
+          close: () => { entry.settle?.(); void bridge.request({ type: 'vsock-close', id: entry.id }).catch(() => {}); },
+          reset: () => { entry.settle?.(); void bridge.request({ type: 'vsock-reset', id: entry.id }).catch(() => {}); },
         });
         return {
           port,

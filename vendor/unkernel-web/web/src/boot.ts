@@ -1776,7 +1776,10 @@ export function start(): void {
 		// Inline: opened while the kernel downloads (one Range request and the first 64 KiB).
 		const tDistro = performance.now();
 		const distroOpening = distro && !cfg.worker
-			? openDistroDisk(distro.url, { log: (m) => { console.log(m); ui.hostLog(m); } }).then((d) => ({ d, ms: performance.now() - tDistro }))
+			? (distro.url.startsWith("browserlinux-image:") && new URLSearchParams(location.search).get("runtime") === "desktop"
+				? browserlinuxDistroDisk(distro.url, (m) => { console.log(m); ui.hostLog(m); })
+				: openDistroDisk(distro.url, { log: (m) => { console.log(m); ui.hostLog(m); } })
+			).then((d) => ({ d, ms: performance.now() - tDistro }))
 			: null;
 		distroOpening?.catch(() => {}); // awaited below
 		const session = sessionInfo();

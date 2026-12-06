@@ -143,6 +143,22 @@ export async function attachDataDisk({ enabled, bundled, size, lock, log, onErro
 }): Promise<DataAttach> {
 	const backend = "idb";
 	if (!enabled) return { disk: null, lock: null, backend, reason: "off (?data=0)" };
+	// BrowserLinux: desktop-runtime machines bring their own data disk (OPFS,
+	// named per machine by the VM host's convention).
+	if (new URLSearchParams(location.search).get("runtime") === "desktop") {
+		const tpl = loadTemplate(bundled);
+		if (!tpl.bytes) return { disk: null, lock: null, backend, reason: `no template (${tpl.from})` };
+		const gib = Number(new URLSearchParams(location.search).get("datasize") ?? "4");
+		const disk = await openDataDisk({
+			backend: "opfs",
+			name: await (await import("./sdk.ts")).browserlinuxDiskName(),
+			template: tpl.bytes,
+			size: gib * 1024 ** 3,
+			log,
+			onError,
+		});
+		return { disk, lock: null, backend: "opfs", from: "the machine's data disk" };
+	}
 	if (typeof indexedDB === "undefined") return { disk: null, lock: null, backend, reason: "no IndexedDB in this browser" };
 	lock ??= await acquireDiskLock();
 	if (!lock.held) return { disk: null, lock, backend, reason: OTHER_TAB };

@@ -1,6 +1,7 @@
 import { ArrowUpRight, Bluetooth, Cable, Cpu, HardDrive, Monitor, MonitorCog, Moon, Network, Package, Settings2, Usb, Volume2, type LucideIcon } from 'lucide-react';
 import type { TailscaleStatus } from 'unkernel/web';
 import { isDesktop } from '@/lib/is-desktop';
+import { useKernelMemory64 } from '@/lib/use-kernel-memory64';
 import { diskStepsGiB, guestResourceLimits, kernelMemoryLimitMiB, minimumGuestMemoryMiB, ramStepsMiB, rangedValues, type HostResources } from '@/lib/host-resources';
 import { displayResolutions, formatCpu, formatDisk, formatRam, freeWispServer, guestPackages, minimumDiskGiB, networkModeLabels, tailnetEnabled, type VmSettings } from '@/lib/vm-settings';
 import { CountSelect, QuantityField, SettingRow, SettingsGroup, Toggle } from './settings-controls';
@@ -57,6 +58,7 @@ const serialValues = [[0, 'Off'], [1, '1 port'], [2, '2 ports'], [3, '3 ports'],
 const usbValues = [[0, 'Off'], ...Array.from({ length: 8 }, (_, slot) => [slot + 1, (slot + 1) + (slot ? ' ports' : ' port')] as const)] as const;
 
 export function VmSettingsFields({ section, settings, onChange, host, exitNodes }: SettingsFieldsProps) {
+  const memory64 = useKernelMemory64(settings.boot.kernel);
   function update<Key extends keyof VmSettings>(key: Key, changes: Partial<VmSettings[Key]>) {
     onChange({ ...settings, [key]: { ...settings[key], ...changes } });
   }
@@ -78,23 +80,27 @@ export function VmSettingsFields({ section, settings, onChange, host, exitNodes 
 
   switch (section) {
     case 'compute': {
-      const limits = guestResourceLimits(host);
+      const limits = guestResourceLimits(host, memory64);
       const cpuChoices = rangedValues(Array.from({ length: limits.cpus }, (_, index) => index + 1), 1, limits.cpus, cpu.cores)
         .map((cores) => [cores, formatCpu(cores)] as const);
       const ramChoices = rangedValues(ramStepsMiB, minimumGuestMemoryMiB, limits.memoryMiB, memory.mib)
         .map((mib) => [mib, formatRam(mib)] as const);
       const cpuHint = host ? `${host.cpus} logical ${host.cpus === 1 ? 'processor' : 'processors'} on this computer.` : 'Detecting this computer’s processors…';
-      const overKernel = Number.isFinite(memory.mib) && memory.mib > kernelMemoryLimitMiB;
-      const memoryHint = host
-        ? `${formatRam(host.memoryMiB)} of physical RAM. This kernel can use at most ${formatRam(kernelMemoryLimitMiB)}.${overKernel ? ' Lower Guest RAM before starting.' : ''}`
-        : 'Detecting this computer’s memory…';
+      const memory64Kernel = memory64 === true;
+      const overKernel = !memory64Kernel && Number.isFinite(memory.mib) && memory.mib > kernelMemoryLimitMiB;
+      const memoryHint = !host
+        ? 'Detecting this computer’s memory…'
+        : `${formatRam(host.memoryMiB)} of physical RAM. ${memory64Kernel
+            ? `This machine runs the wasm64 kernel: guest RAM can go up to ${formatRam(limits.memoryMiB)}.`
+            : `This kernel keeps guest RAM below ${formatRam(kernelMemoryLimitMiB)}.${overKernel ? ' Lower Guest RAM before starting.' : ''}`}`;
       return (
         <div className="grid gap-4">
           <SettingsGroup title="Resources">
             <QuantityField label="Virtual CPUs" hint={cpuHint} value={cpu.cores} disabled={!host} choices={cpuChoices}
               presets={[1, 2, 4, 8, limits.cpus]} onChange={(cores) => update('cpu', { cores })} />
             <QuantityField label="Guest RAM" hint={memoryHint} value={memory.mib} disabled={!host} choices={ramChoices}
-              presets={[256, 512, 1024, 2048, 4096]} onChange={(mib) => update('memory', { mib })} />
+              presets={[256, 512, 1024, 2048, 4096, ...(memory64Kernel ? [8192, limits.memoryMiB] : [])]}
+              onChange={(mib) => update('memory', { mib })} />
             <Toggle label="Allow smaller allocation" hint="Try lower RAM values when the requested amount cannot be reserved." checked={memory.allowFallback} onChange={(allowFallback) => update('memory', { allowFallback })} />
           </SettingsGroup>
           <SettingsGroup title="Kernel execution">

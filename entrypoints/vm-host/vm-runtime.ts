@@ -47,6 +47,14 @@ export class VmRuntime {
   #ptys = new Map<number, Pty>();
   #nextPtyId = 1;
   #vsockListeners = new Set<{ close(): void }>();
+  #subs = new Map<number, {
+    stdin: WritableStream<Uint8Array | string>;
+    stdout: ReadableStream<Uint8Array>;
+    stderr: ReadableStream<Uint8Array>;
+    ended: Promise<{ type: 'exit'; code: number } | { type: 'signal'; signal: number } | { type: 'closed' } | { type: 'lost' }>;
+    kill(signal?: string): void;
+  }>();
+  #nextSubId = 1;
   #vsockStreams = new Map<number, {
     readable: ReadableStream<Uint8Array>;
     writable: WritableStream<Uint8Array | string>;
@@ -389,7 +397,9 @@ export class VmRuntime {
       return this.#frame(running?.vm, command.since);
     }
     if (command.type === 'preview-fetch' && running && (command.port || view.port)) {
-      return fetchGuestPage(running.vm, command.port ?? view.port!, command.path);
+      return fetchGuestPage(running.vm, command.port ?? view.port!, command.path, {
+        method: command.method, headers: command.headers, body: command.body,
+      });
     }
     if (viewHasConsole(view.page) && command.type === 'vm-control' && command.vmId === this.id) {
       return this.control(command.action);
@@ -398,9 +408,10 @@ export class VmRuntime {
       const live = running.vm;
       if (command.type === 'vm-stats') return live.stats();
       if (command.type === 'guest-exec') {
-        return live.exec(command.file, command.args ?? [], {
-          cwd: command.cwd, user: command.user, env: command.env, input: command.input, maxBuffer: command.maxBuffer,
-        });
+        return await live.exec(command.file, command.args ?? [], {
+          cwd: command.cwd, user: command.user, env: command.env, input: command.input as string | Uint8Array | undefined,
+          maxBuffer: command.maxBuffer, encoding: command.encoding as 'buffer' | undefined,
+        } as Parameters<WorkerKernel['exec']>[2]) as Awaited<VmCommandResult>; 
       }
       if (command.type === 'pty-open') {
         const pty = await live.spawn(command.file, command.args, {
@@ -467,6 +478,55 @@ export class VmRuntime {
       if (command.type === 'vsock-reset') {
         this.#vsockStreams.get(command.id)?.reset();
         this.#vsockStreams.delete(command.id);
+        return;
+      }
+      if (command.type === 'sub-open') {
+        const proc = await live.spawn(command.file, command.args, {
+          pty: false, user: command.user, cwd: command.cwd, env: command.env,
+        });
+        const id = this.#nextSubId++;
+        this.#subs.set(id, proc);
+        const send = (event: ViewEvent) => view.send(event);
+        void (async () => {
+          const pump = async (stream: ReadableStream<Uint8Array>, kind: 'sub-stdout' | 'sub-stderr') => {
+            const reader = stream.getReader();
+            try {
+              for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                send({ type: kind, id, data: value });
+              }
+            } catch { /* the program ended under the read */ }
+          };
+          await Promise.all([pump(proc.stdout, 'sub-stdout'), pump(proc.stderr, 'sub-stderr')]);
+          if (this.#subs.get(id) !== proc) return;
+          this.#subs.delete(id);
+          const end = await proc.ended;
+          const kind = end.type === 'exit' ? { type: 'exit', code: end.code } as const
+            : end.type === 'signal' ? { type: 'signal', signal: end.signal } as const
+            : { type: end.type } as const;
+          send({ type: 'sub-ended', id, end: kind });
+        })();
+        return { id, pid: proc.pid };
+      }
+      if (command.type === 'sub-write') {
+        const proc = this.#subs.get(command.id);
+        if (!proc) throw new Error('This program is gone.');
+        const writer = proc.stdin.getWriter();
+        await writer.write(command.data);
+        writer.releaseLock();
+        return;
+      }
+      if (command.type === 'sub-close') {
+        const proc = this.#subs.get(command.id);
+        if (!proc) throw new Error('This program is gone.');
+        await proc.stdin.close().catch(() => {});
+        return;
+      }
+      if (command.type === 'sub-kill') {
+        const proc = this.#subs.get(command.id);
+        if (!proc) throw new Error('This program is gone.');
+        proc.kill(command.signal);
         return;
       }
     }
@@ -660,6 +720,10 @@ export class VmRuntime {
       }
       for (const listener of this.#vsockListeners) listener.close();
       this.#vsockListeners.clear();
+      for (const [id, proc] of this.#subs) {
+        this.#subs.delete(id);
+        proc.kill();
+      }
       for (const [id, stream] of this.#vsockStreams) {
         this.#vsockStreams.delete(id);
         stream.reset();

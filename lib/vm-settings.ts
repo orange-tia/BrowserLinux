@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { findBootFiles, type BootSettings } from './boot-library';
 import { isDesktop } from './is-desktop';
+import { kernelMemory64Capability } from './boot-library';
 import { guestResourceLimits, kernelMemoryLimitMiB, minimumGuestMemoryMiB, type HostResources } from './host-resources';
 import { formatDistroName } from './unkernel-release';
 
@@ -60,7 +61,7 @@ export function createVmSettings(): VmSettings {
   return {
     cpu: { cores: 1, jit: true, verbose: false, cmdline: '' },
     memory: { mib: 512, allowFallback: true },
-    boot: { kernel: '', image: '', mode: 'normal' },
+    boot: { kernel: '', image: '', mode: 'normal', runtime: 'host' },
     storage: { enabled: true, gib: minimumDiskGiB },
     network: {
       mode: 'offline', wispServers: '', tailscaleWithWisp: false, exitNode: '',
@@ -215,12 +216,12 @@ function prepareNetwork(input: NetworkSettings): NetworkSettings {
   return network;
 }
 
-export function validateGuestResources(cpus: number, memoryMiB: number, host?: HostResources) {
-  const limits = guestResourceLimits(host);
+export function validateGuestResources(cpus: number, memoryMiB: number, host?: HostResources, memory64 = false) {
+  const limits = guestResourceLimits(host, memory64);
   if (!Number.isSafeInteger(cpus) || cpus < 1 || cpus > limits.cpus) {
     throw new VmSettingsError('compute', `Enter a whole vCPU count from 1 to ${limits.cpus}.`);
   }
-  if (Number.isSafeInteger(memoryMiB) && memoryMiB > kernelMemoryLimitMiB) {
+  if (Number.isSafeInteger(memoryMiB) && memoryMiB > kernelMemoryLimitMiB && !memory64) {
     throw new VmSettingsError('compute', 'This kernel keeps guest RAM below 4 GiB. Use a data disk for more space.');
   }
   if (!Number.isSafeInteger(memoryMiB) || memoryMiB < minimumGuestMemoryMiB || memoryMiB > limits.memoryMiB) {
@@ -228,7 +229,8 @@ export function validateGuestResources(cpus: number, memoryMiB: number, host?: H
   }
 }
 
-export function prepareVmSettings(settings: VmSettings, host?: HostResources): VmSettings {
+export async function prepareVmSettings(settings: VmSettings, host?: HostResources): Promise<VmSettings> {
+  const memory64 = await kernelMemory64Capability(settings.boot.kernel);
   const packages = guestPackages(settings);
   const requested = pendingGuestPackages({ packages });
   if (requested.length) {
@@ -239,7 +241,7 @@ export function prepareVmSettings(settings: VmSettings, host?: HostResources): V
     if (!settings.storage.enabled) throw new VmSettingsError('storage', 'Attach a data disk so installed packages survive reboot.');
   }
   settings = { ...settings, packages };
-  validateGuestResources(settings.cpu.cores, settings.memory.mib, host);
+  validateGuestResources(settings.cpu.cores, settings.memory.mib, host, memory64);
   if (!Number.isFinite(settings.storage.gib) || settings.storage.gib < minimumDiskGiB || settings.storage.gib > 1024) {
     throw new VmSettingsError('storage', `Enter a data disk capacity between ${minimumDiskGiB} and 1024 GiB.`);
   }
@@ -247,5 +249,10 @@ export function prepareVmSettings(settings: VmSettings, host?: HostResources): V
   if (!services.every((id) => /^(?:[a-f0-9]{4}|[a-f0-9]{8}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(id))) {
     throw new VmSettingsError('bluetooth', 'Enter Bluetooth service UUIDs separated by commas.');
   }
-  return { ...settings, bluetooth: { ...settings.bluetooth, services: services.join(', ') }, network: prepareNetwork(settings.network) };
+  return {
+    ...settings,
+    boot: { ...settings.boot, runtime: settings.boot.runtime === 'desktop' ? 'desktop' : 'host' },
+    bluetooth: { ...settings.bluetooth, services: services.join(', ') },
+    network: prepareNetwork(settings.network),
+  };
 }

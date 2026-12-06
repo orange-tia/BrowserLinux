@@ -1,3 +1,5 @@
+import { kernelMemory64Capability, type BootSettings } from './boot-library';
+import { moduleIsMemory64 } from 'unkernel/web';
 import type { CreateKernelOptions, KernelSnapshot, NetSpec, TailscaleControlState, TailscaleEvent, WorkerOption } from 'unkernel/web';
 import type { HostResources } from './host-resources';
 import { loadUnkernel } from './unkernel';
@@ -48,7 +50,8 @@ export async function startVmKernel({
   const { cpu, memory, storage, display, sound, boot, network } = settings;
   const cores = restore?.cpus ?? cpu.cores;
   const memoryMiB = restore ? restore.memory.byteLength / (1024 ** 2) : memory.mib;
-  validateGuestResources(cores, memoryMiB, host);
+  const memory64 = await kernelMemory64Capability(boot.kernel);
+  validateGuestResources(cores, memoryMiB, host, memory64);
   const [sdk, { kernel, image }] = await Promise.all([loadUnkernel(), loadBootFiles(boot)]);
   signal.throwIfAborted();
   const cpuBlocker = sdk.webCpuBlocker({ worker: true });
@@ -136,3 +139,5 @@ export async function startVmKernel({
     throw error;
   }
 }
+
+

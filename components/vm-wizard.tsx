@@ -91,7 +91,7 @@ export function VmWizard({ initialName }: { initialName: string }) {
     setError('');
     try {
       if (step === 0) vmName(name);
-      const prepared = prepareVmSettings(settings, host);
+      const prepared = await prepareVmSettings(settings, host);
       if (last) await allowLoginServer(prepared.network);
       if (selected.sections.some((section) => section === 'boot')) await loadBootFiles(prepared.boot);
       if (!last) {

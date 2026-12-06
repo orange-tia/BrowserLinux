@@ -7,8 +7,8 @@ import type { Plugin } from 'vite';
 const moduleId = '\0virtual:unkernel-kernel';
 
 const moduleSource = [
-  'export const kernelUrl = "/vendor/unkernel-web/unkernel.wasm";',
-  'export const kernelSmpUrl = null;',
+  'export const kernelUrl = new URL("/vendor/unkernel-web/unkernel.wasm", location.origin);',
+  'export const kernelSmpUrl = "browserlinux-kernel-smp:kernel";',
   'export const glUrl = null;',
   'export const vkShaderUrl = null;',
   'export const distros = [',

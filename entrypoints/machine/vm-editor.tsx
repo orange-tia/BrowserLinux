@@ -87,7 +87,7 @@ export function VmEditor({ machine }: { machine: VmRecord }) {
     setSaving(true);
     setFeedback(undefined);
     try {
-      const next = prepareVmSettings(settings, host);
+      const next = await prepareVmSettings(settings, host);
       await allowLoginServer(next.network);
       await saveVm(draft.original, name, next);
       setDraft(undefined);

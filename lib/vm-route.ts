@@ -28,13 +28,35 @@ export function viewHasDisplay(page: string) {
  * VM host. The URL tells the page what the host is already running, so its
  * own boot options match.
  */
-export function sessionPageUrl(vmId: string, machine: { settings: { cpu: { cores: number }; memory: { mib: number }; boot: { image: string } } }) {
+export function sessionPageUrl(vmId: string, machine: {
+  id: string;
+  settings: {
+    cpu: { cores: number };
+    memory: { mib: number };
+    storage: { gib: number };
+    boot: { kernel: string; image: string; runtime?: 'host' | 'desktop' };
+  };
+}) {
+  const desktop = machine.settings.boot.runtime === 'desktop';
   const params: Record<string, string> = {
-    worker: '1', data: '0', sound: '0', mic: '0', cam: '0', gl: '0', vk: '0', shm: '1', autosuspend: '0', askleave: '0',
+    sound: '1', mic: '0', cam: '0', gl: '0', vk: '0', autosuspend: '0', askleave: '0',
     cpus: String(machine.settings.cpu.cores || 1),
     mem: String(machine.settings.memory.mib || 512),
+    datasize: String(machine.settings.storage.gib || 4),
+    kernel: machine.settings.boot.kernel,
+    ...(machine.settings.boot.image ? { image: machine.settings.boot.image } : {}),
   };
-  if (machine.settings.boot.image) params.distro = machine.settings.boot.image;
+  if (desktop) {
+    // The desktop window owns the kernel, the upstream way: shared kwshm,
+    // the wland relay, and the machine's own data disk.
+    params.blDisk = '';
+    params.blDiskGiB = String(machine.settings.storage.gib || 4);
+  } else {
+    // Bridged: the VM host boots the machine; the window drives it.
+    params.worker = '1';
+    params.shm = '1';
+    params.data = '0';
+  }
   return vmPageUrl('/session.html', vmId, params);
 }
 

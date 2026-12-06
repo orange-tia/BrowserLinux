@@ -55,7 +55,7 @@ export function DistrosView({ onCreated }: { onCreated(): void }) {
         await downloadBootImage(tag, image, new AbortController().signal, () => {});
       }
       setBusy('Creating machine…');
-      const settings = prepareVmSettings({
+      const settings = await prepareVmSettings({
         ...createVmSettings(),
         boot: { kernel: tag, image: mode === 'recovery' ? '' : image, mode },
       });

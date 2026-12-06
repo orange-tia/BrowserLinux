@@ -55,7 +55,7 @@ interface VmCommands {
   'diagnostics': { args: object; result: { log: string; cmdline?: string } };
   'vm-stats': { args: object; result: InstanceStats };
   'guest-exec': {
-    args: { file: string; args?: readonly string[]; cwd?: string; user?: string; env?: Record<string, string>; input?: string; maxBuffer?: number };
+    args: { file: string; args?: readonly string[]; cwd?: string; user?: string; env?: Record<string, string>; input?: string | Uint8Array; maxBuffer?: number; encoding?: 'utf8' | 'buffer' };
     result: { stdout: string; stderr: string; exitCode: number | null; signal: number | null };
   };
   'pty-open': {
@@ -75,6 +75,10 @@ interface VmCommands {
   'vsock-write': { args: { id: number; data: Uint8Array }; result: void };
   'vsock-close': { args: { id: number }; result: void };
   'vsock-reset': { args: { id: number }; result: void };
+  'sub-open': { args: { file?: string; args?: readonly string[]; cwd?: string; user?: string; env?: Record<string, string> }; result: { id: number; pid: number } };
+  'sub-write': { args: { id: number; data: string | Uint8Array }; result: void };
+  'sub-close': { args: { id: number }; result: void };
+  'sub-kill': { args: { id: number; signal?: string }; result: void };
   'disk-status': { args: object; result: DiskStatus };
   'disk-export': { args: object; result: Blob };
   'disk-import': { args: { file: Blob }; result: number };
@@ -92,7 +96,7 @@ interface VmCommands {
   'guest-install': { args: { set: 'plasma' | 'kali-tools' }; result: void };
   'tailscale-logout': { args: object; result: void };
   'display-frame': { args: { since?: string }; result: { sequence?: string; frame?: DisplayFrame | null } };
-  'preview-fetch': { args: { path: string; port?: number }; result: { status: number; contentType: string; body: Blob; location?: string } };
+  'preview-fetch': { args: { path: string; port?: number; method?: string; headers?: [string, string][]; body?: ArrayBuffer }; result: { status: number; contentType: string; body: Blob; location?: string } };
 }
 
 export type VmCommand = {
@@ -132,6 +136,9 @@ export type ViewEvent =
   | { type: 'vsock-data'; id: number; data: Uint8Array }
   | { type: 'vsock-eof'; id: number }
   | { type: 'vsock-gone'; id: number }
+  | { type: 'sub-stdout'; id: number; data: Uint8Array }
+  | { type: 'sub-stderr'; id: number; data: Uint8Array }
+  | { type: 'sub-ended'; id: number; end: PtyEndKind }
   | { type: 'vm-result'; id: number; result?: VmCommandResult; error?: string };
 
 export function errorMessage(error: unknown) {

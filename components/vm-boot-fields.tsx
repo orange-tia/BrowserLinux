@@ -57,6 +57,17 @@ export function VmBootFields({ boot, onChange }: { boot: BootSettings; onChange(
           </NativeSelect>
         </SettingRow>
       </SettingsGroup>
+      <SettingsGroup title="Where it runs">
+        <SettingRow
+          label="Runtime"
+          hint="Desktop window runs the machine in that window, the unkernel demo way: fast Wayland apps. It pauses when the window closes. Background host keeps the machine running after every window closes."
+        >
+          <NativeSelect value={boot.runtime ?? 'host'} onChange={(event) => onChange({ ...boot, runtime: event.target.value as BootSettings['runtime'] })}>
+            <NativeSelectOption value="host">Background host</NativeSelectOption>
+            <NativeSelectOption value="desktop">Desktop window</NativeSelectOption>
+          </NativeSelect>
+        </SettingRow>
+      </SettingsGroup>
     </div>
   );
 }
