@@ -55,7 +55,7 @@ export function VmControls({ machine, state, connection }: {
         {!machine.deleting && canStart && <Button type="button" size="xs" disabled={blocked} onClick={() => void perform(async () => {
           if (!connection) return;
           await connection.request({ type: 'vm-control', vmId: machine.id, action: 'start' });
-          await browser.tabs.create({ url: sessionPageUrl(machine.id, machine, true) });
+          await browser.tabs.create({ url: sessionPageUrl(machine.id, machine) });
         })}>
           <Play aria-hidden="true" />{phase === 'suspended' ? 'Resume' : 'Start'}
         </Button>}

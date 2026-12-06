@@ -26,16 +26,16 @@ export function viewHasDisplay(page: string) {
 /**
  * The machine's desktop window: the vendored unkernel desktop, driven by the
  * VM host. The URL tells the page what the host is already running, so its
- * own boot options match; `start` powers the machine on as the window opens.
+ * own boot options match.
  */
-export function sessionPageUrl(vmId: string, machine: { settings: { cpu: { cores: number }; memory: { mib: number }; boot: { image: string } } }, start = false) {
+export function sessionPageUrl(vmId: string, machine: { settings: { cpu: { cores: number }; memory: { mib: number }; boot: { image: string } } }) {
   const params: Record<string, string> = {
     worker: '1', data: '0', sound: '0', mic: '0', cam: '0', gl: '0', vk: '0', shm: '0', autosuspend: '0',
     cpus: String(machine.settings.cpu.cores || 1),
     mem: String(machine.settings.memory.mib || 512),
   };
   if (machine.settings.boot.image) params.distro = machine.settings.boot.image;
-  return vmPageUrl('/session.html', vmId, params) + (start ? startConsoleHash : '');
+  return vmPageUrl('/session.html', vmId, params);
 }
 
 export function vmPageId(url = new URL(location.href)) {

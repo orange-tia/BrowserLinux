@@ -60,12 +60,11 @@ class HostConnection {
     const vmId = vmPageId();
     if (!vmId) throw new Error('Open the desktop for a machine from the VM manager.');
     const bridge = new HostConnection(vmId, cpus);
-    const startHash = location.hash === startConsoleHash;
-    if (startHash) history.replaceState(null, '', location.pathname + location.search);
     bridge.connection = await connectToVm(vmId, (event) => bridge.receive(event), () => {
       if (!bridge.closed) console.warn('[host] the VM connection closed; reload the desktop window');
     });
-    if (startHash) void bridge.connection.request({ type: 'vm-control', vmId, action: 'start' }).catch(() => {});
+    // The opener (Start in the manager) starts the machine; a start request
+    // from here would reboot a running guest and reset the console stream.
     bridge.connection.send({ type: 'open-console' });
     return bridge;
   }
