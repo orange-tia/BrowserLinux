@@ -46,6 +46,15 @@ export class VmRuntime {
   #installing = false;
   #ptys = new Map<number, Pty>();
   #nextPtyId = 1;
+  #vsockListeners = new Set<{ close(): void }>();
+  #vsockStreams = new Map<number, {
+    readable: ReadableStream<Uint8Array>;
+    writable: WritableStream<Uint8Array | string>;
+    close(): void;
+    reset(): void;
+  }>();
+  #nextVsockId = 1;
+  #memorySent = false;
   readonly id: string;
 
   constructor(
@@ -162,6 +171,54 @@ export class VmRuntime {
       id, pid: pty.pid, pts: pty.pts, cols: pty.cols, rows: pty.rows,
       ...(pty.sessionId ? { sessionId: pty.sessionId } : {}),
     };
+  }
+
+  /**
+   * Hand the kernel's shared memory to the desktop page, once: its kwshm
+   * views and the vsock relay then read guest buffers in place.
+   */
+  #shareMemory(memory: SharedArrayBuffer | undefined) {
+    if (this.#memorySent || !memory) return;
+    this.#memorySent = true;
+    try {
+      const channel = new BroadcastChannel('browserlinux-vm-memory');
+      (channel as unknown as { postMessage(message: unknown, transfer: unknown[]): void }).postMessage(memory, [memory]);
+      channel.close();
+    } catch (error) {
+      this.#memorySent = false;
+      this.#update({ error: `Could not share the kernel's memory with the desktop: ${errorMessage(error)}` });
+    }
+  }
+
+  /** Accept the guest's wland relay on `port` and stream it to the desktop page. */
+  async #relayVsock(view: View, live: WorkerKernel, port: number) {
+    const listener = live.vsock!.listen(port);
+    this.#vsockListeners.add(listener);
+    const send = (event: ViewEvent) => view.send(event);
+    try {
+      for (;;) {
+        const connection = await listener.accept();
+        if (!connection) break;
+        const id = this.#nextVsockId++;
+        this.#vsockStreams.set(id, connection);
+        send({ type: 'vsock-open', id, localPort: connection.localPort, remotePort: connection.remotePort });
+        void (async () => {
+          const reader = connection.readable.getReader();
+          try {
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              send({ type: 'vsock-data', id, data: value });
+            }
+            send({ type: 'vsock-eof', id });
+          } catch { send({ type: 'vsock-gone', id }); }
+        })();
+      }
+    } catch (error) {
+      send({ type: 'error', message: `The Wayland relay listener failed: ${errorMessage(error)}` });
+    } finally {
+      this.#vsockListeners.delete(listener);
+    }
   }
 
   #installPending(vm: WorkerKernel, settings: VmSettings) {
@@ -371,6 +428,47 @@ export class VmRuntime {
         void this.#ptys.get(command.id)?.close();
         return;
       }
+      if (command.type === 'shm-open') {
+        const file = await live.shm!.openId(command.id);
+        let runs: { start: number; length: number }[] = [];
+        let memory: SharedArrayBuffer | undefined;
+        if (file.inPlace && file.size) {
+          try {
+            const views = file.views(0, file.size);
+            runs = views.map((view) => ({ start: view.byteOffset, length: view.byteLength }));
+            memory = views[0]!.buffer as SharedArrayBuffer;
+          } catch { /* the page list is being replaced; the session falls back to reads */ }
+        }
+        this.#shareMemory(memory);
+        return { size: file.size, inPlace: file.inPlace, runs };
+      }
+      if (command.type === 'shm-read') {
+        const file = await live.shm!.openId(command.id);
+        const bytes = await file.read(command.offset, command.length);
+        return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+      }
+      if (command.type === 'vsock-listen') {
+        void this.#relayVsock(view, live, command.port);
+        return;
+      }
+      if (command.type === 'vsock-write') {
+        const stream = this.#vsockStreams.get(command.id);
+        if (!stream) throw new Error('This vsock stream is gone.');
+        const writer = stream.writable.getWriter();
+        await writer.write(command.data);
+        writer.releaseLock();
+        return;
+      }
+      if (command.type === 'vsock-close') {
+        this.#vsockStreams.get(command.id)?.close();
+        this.#vsockStreams.delete(command.id);
+        return;
+      }
+      if (command.type === 'vsock-reset') {
+        this.#vsockStreams.get(command.id)?.reset();
+        this.#vsockStreams.delete(command.id);
+        return;
+      }
     }
     if (view.page !== '/machine.html') throw new Error('This action is available in VM settings.');
     if (command.type === 'vm-control') {
@@ -560,6 +658,13 @@ export class VmRuntime {
         this.#ptys.delete(id);
         pty.close().catch(() => {});
       }
+      for (const listener of this.#vsockListeners) listener.close();
+      this.#vsockListeners.clear();
+      for (const [id, stream] of this.#vsockStreams) {
+        this.#vsockStreams.delete(id);
+        stream.reset();
+      }
+      this.#memorySent = false;
       clearTimeout(this.#idleTimer);
       controller.abort();
       try {

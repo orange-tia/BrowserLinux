@@ -150,6 +150,9 @@ function createWindow(page: AppPage, url: string, options: { show: boolean }) {
       nodeIntegration: false,
       sandbox: true,
       backgroundThrottling: false,
+      // The desktop window and the VM host share one renderer process, so
+      // the kernel's shared memory reaches the desktop's kwshm views.
+      ...(page === '/vm-host.html' || page === '/session.html' ? { affinity: 'vm-core' } : {}),
     },
   });
   wireContents(win);

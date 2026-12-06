@@ -1,6 +1,6 @@
 import { connectToVm, type VmConnection } from '@/lib/vm-client';
-import { startConsoleHash, vmPageId } from '@/lib/vm-route';
-import { type DisplayInput, type VmCommand, type VmCommandResult, type VmState } from '@/lib/vm-protocol';
+import { vmPageId } from '@/lib/vm-route';
+import { errorMessage, type DisplayInput, type VmCommand, type VmCommandResult, type VmState } from '@/lib/vm-protocol';
 import type { DisplayFrame, InstanceStats, JitStats } from 'unkernel/web';
 
 // The BrowserLinux side of the vendored unkernel desktop. The page's UI reads
@@ -35,6 +35,24 @@ function zeroStats(cpus: number): InstanceStats {
   } as InstanceStats;
 }
 
+/** One guest kwshm export, as the session page sees it: page runs of the kernel's shared memory. */
+interface ShmRuns {
+  size: number;
+  inPlace: boolean;
+  runs: { start: number; length: number }[];
+}
+
+/** A pending wland relay connection, once the host accepted it. */
+interface VsockEntry {
+  id: number;
+  localPort: number;
+  remotePort: number;
+  readable: ReadableStream<Uint8Array>;
+  readFrom: ReadableStreamDefaultController<Uint8Array>;
+  eof: () => void;
+  gone: () => void;
+}
+
 class HostConnection {
   readonly vmId: string;
   private connection?: VmConnection;
@@ -49,6 +67,12 @@ class HostConnection {
   private stats: InstanceStats;
   private statsTimer?: ReturnType<typeof setInterval>;
   private closed = false;
+  // kwshm: the kernel's memory, shared by the VM host through this window's
+  // process, plus the vsock relay's connections.
+  private memory?: SharedArrayBuffer;
+  private memoryChannel?: BroadcastChannel;
+  private vsock: { port: number; pending: VsockEntry[]; idle: ((entry: VsockEntry | null) => void) | null; closed: boolean } | null = null;
+  private vsockStreams = new Map<number, VsockEntry>();
 
   private constructor(vmId: string, cpus: number) {
     this.vmId = vmId;
@@ -67,6 +91,13 @@ class HostConnection {
     // from here would reboot a running guest and reset the console stream.
     console.warn('[bridge] connected; sending open-console');
     bridge.connection.send({ type: 'open-console' });
+    // The VM host shares the kernel's memory over this window's process; the
+    // vsock relay rides the view channel.
+    bridge.memoryChannel = new BroadcastChannel('browserlinux-vm-memory');
+    bridge.memoryChannel.onmessage = (event) => {
+      bridge.memory = event.data as SharedArrayBuffer;
+      console.warn(`[bridge] kernel memory received: ${bridge.memory ? bridge.memory.byteLength : 0} bytes`);
+    };
     return bridge;
   }
 
@@ -88,9 +119,135 @@ class HostConnection {
       this.ptys.delete(event.id);
       try { pty.output.close(); } catch { /* already closed */ }
       pty.ended(event.end);
+    } else if (event.type === 'vsock-open') {
+      const entry = this.vsockOpen(event.id, event.localPort, event.remotePort);
+      this.vsockStreams.set(event.id, entry);
+      const relay = this.vsock;
+      if (relay && !relay.closed) {
+        const idle = relay.idle;
+        relay.idle = null;
+        if (idle) idle(entry);
+        else relay.pending.push(entry);
+      } else this.request({ type: 'vsock-reset', id: event.id }).catch(() => {});
+    } else if (event.type === 'vsock-data') {
+      this.vsockStreams.get(event.id)?.readFrom.enqueue(event.data);
+    } else if (event.type === 'vsock-eof') {
+      const entry = this.vsockStreams.get(event.id);
+      if (entry) { this.vsockStreams.delete(event.id); entry.eof(); }
+    } else if (event.type === 'vsock-gone') {
+      const entry = this.vsockStreams.get(event.id);
+      if (entry) { this.vsockStreams.delete(event.id); try { entry.readFrom.error(new Error('reset')); } catch { /* closed */ } entry.gone(); }
     } else if (event.type === 'error') {
       console.error('[host]', event.message);
     }
+  }
+
+  /** Accept a relay connection from the host: its guest-to-page side rides the channel. */
+  private vsockOpen(id: number, localPort: number, remotePort: number): VsockEntry {
+    let readFrom!: ReadableStreamDefaultController<Uint8Array>;
+    const readable = new ReadableStream<Uint8Array>({ start(c) { readFrom = c; } });
+    return {
+      id, localPort, remotePort, readable, readFrom,
+      eof: () => {},
+      gone: () => {},
+    };
+  }
+
+  /**
+   * The page's kwshm: guest exports are page runs of the kernel's shared
+   * memory, read in place once the VM host shares that memory here, and
+   * through the host otherwise.
+   */
+  shmHost() {
+    const bridge = this;
+    return {
+      async openId(id: number) {
+        const info = await bridge.request({ type: 'shm-open', id }) as ShmRuns;
+        const views = (offset: number, length: number): Uint8Array[] => {
+          if (!bridge.memory) throw Object.assign(new Error('the kernel memory is not shared with this page'), { code: 'EAGAIN' });
+          const out: Uint8Array[] = [];
+          let exportStart = 0;
+          for (const run of info.runs) {
+            const runEnd = exportStart + run.length;
+            const from = Math.max(offset, exportStart);
+            const to = Math.min(offset + length, runEnd);
+            if (to > from) out.push(new Uint8Array(bridge.memory, run.start + (from - exportStart), to - from));
+            exportStart = runEnd;
+            if (exportStart >= offset + length) break;
+          }
+          return out;
+        };
+        const readSync = (offset: number, length: number, dst: Uint8Array) => {
+          let at = 0;
+          for (const piece of views(offset, length)) { dst.set(piece, at); at += piece.length; }
+        };
+        return {
+          size: info.size,
+          inPlace: !!bridge.memory && info.inPlace && info.runs.length > 0,
+          views,
+          readSync(offset: number, length: number, dst: Uint8Array) { readSync(offset, length, dst); },
+          async read(offset: number, length: number) {
+            if (bridge.memory) {
+              const dst = new Uint8Array(length);
+              readSync(offset, length, dst);
+              return dst;
+            }
+            const bytes = await bridge.request({ type: 'shm-read', id, offset, length }) as ArrayBuffer;
+            return new Uint8Array(bytes);
+          },
+          close: async () => {},
+        };
+      },
+    };
+  }
+
+  /** The page's vsock listener, over the host's real listener. */
+  vsockHost() {
+    const bridge = this;
+    return {
+      listen(port: number) {
+        void bridge.request({ type: 'vsock-listen', port }).catch((failure: unknown) =>
+          console.error('[bridge] the vsock listener failed:', errorMessage(failure)));
+        const state = { port, pending: [] as VsockEntry[], idle: null as null | ((entry: VsockEntry | null) => void), closed: false };
+        bridge.vsock = state;
+        const take = (): Promise<VsockEntry | null> => {
+          const entry = state.pending.shift();
+          if (entry) return Promise.resolve(entry);
+          if (state.closed) return Promise.resolve(null);
+          return new Promise((resolve) => { state.idle = resolve; });
+        };
+        const connectionOf = (entry: VsockEntry) => ({
+          localPort: entry.localPort,
+          remotePort: entry.remotePort,
+          readable: entry.readable,
+          writable: new WritableStream<Uint8Array | string>({
+            write(chunk) {
+              const data = typeof chunk === 'string' ? encoder.encode(chunk) : chunk;
+              return bridge.request({ type: 'vsock-write', id: entry.id, data }).then(() => {});
+            },
+            abort() {
+              return bridge.request({ type: 'vsock-reset', id: entry.id }).then(() => {});
+            },
+          }),
+          close: () => { void bridge.request({ type: 'vsock-close', id: entry.id }).catch(() => {}); },
+          reset: () => { void bridge.request({ type: 'vsock-reset', id: entry.id }).catch(() => {}); },
+        });
+        return {
+          port,
+          accept: async () => {
+            const entry = await take();
+            return entry ? connectionOf(entry) : null;
+          },
+          close: () => { state.closed = true; },
+          [Symbol.asyncIterator]: () => ({
+            next: async () => {
+              const entry = await take();
+              return entry ? { value: connectionOf(entry), done: false } : { value: undefined, done: true };
+            },
+          }),
+        };
+      },
+    };
   }
 
   private consolePackets = 0;
@@ -229,6 +386,7 @@ class HostConnection {
   close() {
     this.closed = true;
     clearInterval(this.statsTimer);
+    this.memoryChannel?.close();
     this.connection?.close();
   }
 

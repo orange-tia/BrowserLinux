@@ -66,6 +66,15 @@ interface VmCommands {
   'pty-input': { args: { id: number; data: string | Uint8Array }; result: void };
   'pty-resize': { args: { id: number; cols: number; rows: number; xpixel?: number; ypixel?: number }; result: void };
   'pty-close': { args: { id: number }; result: void };
+  // kwshm and vsock for the desktop window: the calls run on the VM host's
+  // kernel; the desktop page holds the kernel's shared memory and speaks
+  // for the relay's connections.
+  'shm-open': { args: { id: number }; result: { size: number; inPlace: boolean; runs: { start: number; length: number }[] } };
+  'shm-read': { args: { id: number; offset: number; length: number }; result: ArrayBuffer };
+  'vsock-listen': { args: { port: number }; result: void };
+  'vsock-write': { args: { id: number; data: Uint8Array }; result: void };
+  'vsock-close': { args: { id: number }; result: void };
+  'vsock-reset': { args: { id: number }; result: void };
   'disk-status': { args: object; result: DiskStatus };
   'disk-export': { args: object; result: Blob };
   'disk-import': { args: { file: Blob }; result: number };
@@ -119,6 +128,10 @@ export type ViewEvent =
   | { type: 'terminal-data'; data: string }
   | { type: 'pty-data'; id: number; data: Uint8Array }
   | { type: 'pty-ended'; id: number; end: PtyEndKind }
+  | { type: 'vsock-open'; id: number; localPort: number; remotePort: number }
+  | { type: 'vsock-data'; id: number; data: Uint8Array }
+  | { type: 'vsock-eof'; id: number }
+  | { type: 'vsock-gone'; id: number }
   | { type: 'vm-result'; id: number; result?: VmCommandResult; error?: string };
 
 export function errorMessage(error: unknown) {

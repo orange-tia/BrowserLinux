@@ -125,6 +125,9 @@ export async function createKernel(opts: Record<string, any> = {}): Promise<Work
 
   const handle: Record<string, any> = {
     transport: "messages",
+    // kwshm and the vsock listener, once the VM host shares the kernel's
+    // memory with this window's process and relays the relay's connections.
+    ...(opts.shm && opts.vsock ? { shm: bridge.shmHost(), vsock: bridge.vsockHost() } : {}),
     exited: bridge.exited,
     stats: () => bridge.cachedStats(),
     sync: async () => {

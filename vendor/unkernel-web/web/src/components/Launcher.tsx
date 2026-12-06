@@ -324,7 +324,12 @@ function Pad() {
 		};
 		const pinned: Entry[] = [], folders: Folder[] = [], all: Tile[] = [];
 		for (const g of GROUPS) {
-			const tiles = g.apps.filter((a) => !a.hidden).map(tileOf);
+			const tiles = g.apps.filter((a) => !a.hidden)
+				// BrowserLinux: guest Wayland windows need kwshm, which the VM host's
+				// bridge cannot share across pages, so apps that require them never
+				// launch here and are not offered.
+				.filter((a) => !/needs the Wayland desktop/.test(unavailable(a) ?? ""))
+				.map(tileOf);
 			if (!tiles.length) continue;
 			all.push(...tiles);
 			if (g.inline) pinned.push(...tiles.map((tile) => ({ tile })));

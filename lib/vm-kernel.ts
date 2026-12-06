@@ -89,6 +89,9 @@ export async function startVmKernel({
       boot.mode === 'safe' ? 'kw.root=initramfs' : '',
       cpu.verbose ? 'ignore_loglevel' : '',
       display.gl ? 'kw.gl=1' : '',
+      // The guest's wland relay, for the desktop window's Wayland apps. It
+      // dials only when an app speaks Wayland, so an unused relay is idle.
+      'kw.wayland=1',
     ].filter(Boolean).join(' ');
 
     const options: CreateKernelOptions & WorkerOption & { worker: true } = {
@@ -104,8 +107,10 @@ export async function startVmKernel({
       disks: storage.enabled ? [{ kind: 'data', backend: 'opfs', template: 'bundled', name: diskName, size: Math.floor(storage.gib * gibibyte) }] : [],
       display: display.enabled || display.gpu ? { width, height } : false,
       gpu: display.gpu,
-      // A saved VM still needs the device layout it was suspended with.
-      shm: restore && 'shm' in restore.devices,
+      // kwshm, for the desktop window's Wayland apps. A session suspended
+      // before this was on rejects its restore: discard and start fresh.
+      shm: true,
+      vsock: true,
       gl: display.gl,
       vk: display.vk,
       va: display.va,

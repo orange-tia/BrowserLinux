@@ -30,7 +30,7 @@ export function viewHasDisplay(page: string) {
  */
 export function sessionPageUrl(vmId: string, machine: { settings: { cpu: { cores: number }; memory: { mib: number }; boot: { image: string } } }) {
   const params: Record<string, string> = {
-    worker: '1', data: '0', sound: '0', mic: '0', cam: '0', gl: '0', vk: '0', shm: '0', autosuspend: '0', askleave: '0',
+    worker: '1', data: '0', sound: '0', mic: '0', cam: '0', gl: '0', vk: '0', shm: '1', autosuspend: '0', askleave: '0',
     cpus: String(machine.settings.cpu.cores || 1),
     mem: String(machine.settings.memory.mib || 512),
   };
