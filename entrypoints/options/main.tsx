@@ -172,7 +172,7 @@ export function Options({ embedded = false }: { embedded?: boolean }) {
                 <p className="px-4 py-3 text-xs text-muted-foreground sm:px-5">Each VM’s CPU and RAM allocation is set on that machine.</p>
               </SettingsGroup>}
               {category === 'startup' && <SettingsGroup title="VM boot">
-                <Toggle label={desktop ? 'Open the desktop when a VM starts' : 'Open kernel console on boot'} checked={startup.openConsole} onChange={(openConsole) => update('startup', { openConsole })} />
+                <Toggle label="Open kernel console on boot" checked={startup.openConsole} onChange={(openConsole) => update('startup', { openConsole })} />
               </SettingsGroup>}
             </fieldset>
             <div className="sticky bottom-0 mt-auto flex flex-wrap items-center gap-2 border-t border-border bg-background py-3">

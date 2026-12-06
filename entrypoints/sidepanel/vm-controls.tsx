@@ -52,15 +52,10 @@ export function VmControls({ machine, state, connection }: {
       {notice && <p role="alert" className={`text-xs leading-relaxed wrap-anywhere ${error ? 'text-destructive' : 'text-warning'}`}>{notice}</p>}
       {showRunning && state.settingsChanged && <p role="status" className="text-xs text-warning">Reboot to apply saved settings.</p>}
       <div className="grid grid-cols-3 gap-1.5 [&>button]:h-8">
-        {!machine.deleting && canStart && <Button type="button" size="xs" disabled={blocked} onClick={() => void perform(async () => {
-          if (!connection) return;
-          await connection.request({ type: 'vm-control', vmId: machine.id, action: 'start' });
-          await browser.tabs.create({ url: vmPageUrl('/session.html', machine.id) });
-        })}>
+        {!machine.deleting && canStart && <Button type="button" size="xs" disabled={blocked} onClick={() => control('start')}>
           <Play aria-hidden="true" />{phase === 'suspended' ? 'Resume' : 'Start'}
         </Button>}
         {showRunning && <>
-          <Button type="button" size="xs" variant="outline" onClick={() => open('/session.html')}><Monitor aria-hidden="true" />Desktop</Button>
           <Button type="button" size="xs" variant="outline" onClick={() => open('/console.html')}><Terminal aria-hidden="true" />Console</Button>
           <Button type="button" size="xs" variant="outline" disabled={!state.hardware?.display} title={state.hardware?.display ? undefined : 'Enable the virtual screen under Display'} onClick={() => open('/display.html')}>
             <Monitor aria-hidden="true" />Display

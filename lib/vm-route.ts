@@ -8,19 +8,11 @@ export function imageSettingsPath(kernel: string) {
   return `/options.html?kernel=${encodeURIComponent(kernel)}#images`;
 }
 
-const vmPages = ['/console.html', '/display.html', '/session.html', '/preview.html', '/machine.html'] as const;
+const vmPages = ['/console.html', '/display.html', '/preview.html', '/machine.html'] as const;
 export type VmPage = (typeof vmPages)[number];
 
 export function isVmPage(path: string): path is VmPage {
   return (vmPages as readonly string[]).includes(path);
-}
-
-export function viewHasConsole(page: string) {
-  return page === '/console.html' || page === '/session.html';
-}
-
-export function viewHasDisplay(page: string) {
-  return page === '/display.html' || page === '/session.html';
 }
 
 export function vmPageId(url = new URL(location.href)) {

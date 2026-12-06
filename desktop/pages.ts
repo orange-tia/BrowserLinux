@@ -21,7 +21,6 @@ export const appPages = {
   '/sidepanel.html': 'entrypoints/sidepanel/index.html',
   '/console.html': 'entrypoints/console/index.html',
   '/display.html': 'entrypoints/display/index.html',
-  '/session.html': 'entrypoints/session/index.html',
   '/machine.html': 'entrypoints/machine/index.html',
   '/options.html': 'entrypoints/options/index.html',
   '/preview.html': 'entrypoints/preview/index.html',

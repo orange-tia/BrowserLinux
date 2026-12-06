@@ -53,7 +53,7 @@ function VmCreatedDialog({ machine }: { machine: VmRecord }) {
               <a href={vmPageUrl('/machine.html', machine.id)}><SlidersHorizontal aria-hidden="true" />Configure VM</a>
             </Button>
             <Button asChild>
-              <a href={vmPageUrl('/session.html', machine.id) + startConsoleHash}><Play aria-hidden="true" />Start Now</a>
+              <a href={vmPageUrl('/console.html', machine.id) + startConsoleHash}><Play aria-hidden="true" />Start Now</a>
             </Button>
           </div>
           <Dialog.Close asChild>

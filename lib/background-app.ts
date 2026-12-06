@@ -77,7 +77,7 @@ export function installBackground() {
             return markGuestPackagesInstalled(vmId, sets);
           });
           break;
-        case 'vm-open-console': operation = browser.tabs.create({ url: vmPageUrl('/session.html', vmId) }); break;
+        case 'vm-open-console': operation = browser.tabs.create({ url: vmPageUrl('/console.html', vmId) }); break;
         case 'vm-mark-deleting': operation = markVmForDeletion(vmId); break;
         case 'vm-forget': operation = forgetVm(vmId); break;
         default: return;

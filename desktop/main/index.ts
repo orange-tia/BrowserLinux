@@ -33,7 +33,6 @@ const pageSize: Record<AppPage, [number, number]> = {
   '/sidepanel.html': [1120, 760],
   '/console.html': [900, 640],
   '/display.html': [1100, 760],
-  '/session.html': [1280, 800],
   '/machine.html': [980, 820],
   '/options.html': [980, 820],
   '/preview.html': [900, 700],
