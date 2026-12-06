@@ -8,7 +8,7 @@ import {
 } from '@/lib/vm-catalog';
 import { isVmId } from '@/lib/vm-id';
 import { errorMessage } from '@/lib/vm-protocol';
-import { vmPageUrl } from '@/lib/vm-route';
+import { sessionPageUrl } from '@/lib/vm-route';
 
 const installedFlag = '__browserlinuxBackgroundInstalled';
 
@@ -77,7 +77,7 @@ export function installBackground() {
             return markGuestPackagesInstalled(vmId, sets);
           });
           break;
-        case 'vm-open-console': operation = browser.tabs.create({ url: vmPageUrl('/console.html', vmId) }); break;
+        case 'vm-open-console': operation = loadVm(vmId).then((vm) => browser.tabs.create({ url: sessionPageUrl(vmId, vm) })); break;
         case 'vm-mark-deleting': operation = markVmForDeletion(vmId); break;
         case 'vm-forget': operation = forgetVm(vmId); break;
         default: return;

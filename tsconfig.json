@@ -3,5 +3,5 @@
   "compilerOptions": {
     "jsx": "react-jsx"
   },
-  "exclude": ["desktop", "node_modules", ".output"]
+  "exclude": ["desktop", "node_modules", ".output", "vendor"]
 }

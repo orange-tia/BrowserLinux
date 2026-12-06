@@ -1,4 +1,4 @@
-import type { TailscaleControlState, WorkerKernel } from 'unkernel/web';
+import type { Pty, TailscaleControlState, WorkerKernel } from 'unkernel/web';
 import { browser } from 'wxt/browser';
 import { bluetoothChannelPrefix } from '@/lib/bluetooth-protocol';
 import { withBootAssets } from '@/lib/boot-library';
@@ -7,7 +7,7 @@ import type { HostResources } from '@/lib/host-resources';
 import type { VmRecord } from '@/lib/vm-catalog';
 import { vmStorageName } from '@/lib/vm-id';
 import { startVmKernel } from '@/lib/vm-kernel';
-import type { VmPage } from '@/lib/vm-route';
+import { viewHasConsole, viewHasDisplay, type VmPage } from '@/lib/vm-route';
 import { clearSavedSession, hasSavedSession, loadSavedSession, storeSavedSession } from '@/lib/vm-session';
 import { pendingGuestPackages, requiresVmReboot, withoutVmAuthKey, type GuestPackageSet, type VmSettings } from '@/lib/vm-settings';
 import {
@@ -44,6 +44,8 @@ export class VmRuntime {
   #deletionPending: boolean;
   #removing = false;
   #installing = false;
+  #ptys = new Map<number, Pty>();
+  #nextPtyId = 1;
   readonly id: string;
 
   constructor(
@@ -131,6 +133,34 @@ export class VmRuntime {
         return;
       default: throw new Error('Unknown VM action.');
     }
+  }
+
+  #trackPty(pty: Pty): { id: number; pid: number; pts: number; cols: number; rows: number; sessionId?: string } {
+    const id = this.#nextPtyId++;
+    this.#ptys.set(id, pty);
+    const send = (event: ViewEvent) => { for (const view of this.#views) view.send(event); };
+    void (async () => {
+      const reader = pty.output.getReader();
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          send({ type: 'pty-data', id, data: value });
+        }
+      } catch { /* the session ended under the read */ }
+    })();
+    void pty.ended.then((end) => {
+      if (this.#ptys.get(id) !== pty) return;
+      this.#ptys.delete(id);
+      const kind = end.type === 'exit' ? { type: 'exit', code: end.code } as const
+        : end.type === 'signal' ? { type: 'signal', signal: end.signal } as const
+        : { type: end.type } as const;
+      send({ type: 'pty-ended', id, end: kind });
+    }, () => {});
+    return {
+      id, pid: pty.pid, pts: pty.pts, cols: pty.cols, rows: pty.rows,
+      ...(pty.sessionId ? { sessionId: pty.sessionId } : {}),
+    };
   }
 
   #installPending(vm: WorkerKernel, settings: VmSettings) {
@@ -297,14 +327,49 @@ export class VmRuntime {
   async #command(view: View, command: VmCommand): Promise<VmCommandResult> {
     await this.#ready;
     const running = this.#running;
-    if (view.page === '/display.html' && command.type === 'display-frame') {
+    if (viewHasDisplay(view.page) && command.type === 'display-frame') {
       return this.#frame(running?.vm, command.since);
     }
-    if (view.page === '/preview.html' && command.type === 'preview-fetch' && view.port && running) {
-      return fetchGuestPage(running.vm, view.port, command.path);
+    if (command.type === 'preview-fetch' && running && (command.port || view.port)) {
+      return fetchGuestPage(running.vm, command.port ?? view.port!, command.path);
     }
-    if (view.page === '/console.html' && command.type === 'vm-control' && command.vmId === this.id && command.action === 'start') {
-      return this.control('start');
+    if (viewHasConsole(view.page) && command.type === 'vm-control' && command.vmId === this.id) {
+      return this.control(command.action);
+    }
+    if (running && this.#state.phase === 'running') {
+      const live = running.vm;
+      if (command.type === 'vm-stats') return live.stats();
+      if (command.type === 'guest-exec') {
+        return live.exec(command.file, command.args ?? [], {
+          cwd: command.cwd, user: command.user, env: command.env, input: command.input, maxBuffer: command.maxBuffer,
+        });
+      }
+      if (command.type === 'pty-open') {
+        const pty = await live.spawn(command.file, command.args, {
+          cols: command.cols, rows: command.rows, detachable: command.detachable, user: command.user, cwd: command.cwd,
+        });
+        return this.#trackPty(pty);
+      }
+      if (command.type === 'pty-attach') {
+        const pty = await live.attach(command.sessionId, { cols: command.cols, rows: command.rows });
+        return this.#trackPty(pty);
+      }
+      if (command.type === 'pty-input') {
+        const session = this.#ptys.get(command.id);
+        if (!session) throw new Error('This terminal session is gone.');
+        await session.write(command.data);
+        return;
+      }
+      if (command.type === 'pty-resize') {
+        const session = this.#ptys.get(command.id);
+        if (!session) throw new Error('This terminal session is gone.');
+        session.resize(command.cols, command.rows, command.xpixel, command.ypixel);
+        return;
+      }
+      if (command.type === 'pty-close') {
+        void this.#ptys.get(command.id)?.close();
+        return;
+      }
     }
     if (view.page !== '/machine.html') throw new Error('This action is available in VM settings.');
     if (command.type === 'vm-control') {
@@ -490,6 +555,10 @@ export class VmRuntime {
       const running = this.#running;
       this.#running = undefined;
       running?.peripherals.close();
+      for (const [id, pty] of this.#ptys) {
+        this.#ptys.delete(id);
+        pty.close().catch(() => {});
+      }
       clearTimeout(this.#idleTimer);
       controller.abort();
       try {

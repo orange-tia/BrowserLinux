@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" class="dark" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/icon/32.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#000000" />
+    <title>BrowserLinux</title>
+    <link rel="stylesheet" href="/vendor/unkernel-web/web/src/style.css" />
+    <style>
+      /* First paint, before the page module replaces the splash. */
+      html { background: radial-gradient(130% 90% at 50% -10%, #171717 0%, #070707 55%, #000 100%); }
+      #root:empty::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        place-self: center;
+        width: 28px;
+        height: 28px;
+        margin: auto;
+        border-radius: 50%;
+        border: 2px solid rgb(255 255 255 / 25%);
+        border-top-color: rgb(255 255 255 / 70%);
+        animation: bl-spin 0.9s linear infinite;
+      }
+      @keyframes bl-spin { to { transform: rotate(1turn); } }
+    </style>
+    <script src="/unkernel-bootstrap.js"></script>
+    <script type="module" src="/vendor/unkernel-web/web/src/main.tsx"></script>
+  </head>
+  <body><div id="root"></div></body>
+</html>

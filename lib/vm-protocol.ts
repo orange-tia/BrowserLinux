@@ -1,4 +1,4 @@
-import type { DisplayFrame, GattDeviceInfo, TailscaleStatus, UsbDeviceKey } from 'unkernel/web';
+import type { DisplayFrame, GattDeviceInfo, InstanceStats, TailscaleStatus, UsbDeviceKey } from 'unkernel/web';
 import type { BootSettings } from './boot-library';
 import type { NetworkSettings } from './vm-settings';
 
@@ -53,6 +53,19 @@ interface VmCommands {
   'vm-control': { args: { vmId: string; action: VmControlAction }; result: void };
   'vm-delete': { args: object; result: void };
   'diagnostics': { args: object; result: { log: string; cmdline?: string } };
+  'vm-stats': { args: object; result: InstanceStats };
+  'guest-exec': {
+    args: { file: string; args?: readonly string[]; cwd?: string; user?: string; env?: Record<string, string>; input?: string; maxBuffer?: number };
+    result: { stdout: string; stderr: string; exitCode: number | null; signal: number | null };
+  };
+  'pty-open': {
+    args: { file?: string; args?: readonly string[]; cols?: number; rows?: number; detachable?: boolean; user?: string; cwd?: string };
+    result: { id: number; pid: number; pts: number; cols: number; rows: number; sessionId?: string };
+  };
+  'pty-attach': { args: { sessionId: string; cols?: number; rows?: number }; result: { id: number; pid: number; pts: number; cols: number; rows: number; sessionId?: string } };
+  'pty-input': { args: { id: number; data: string | Uint8Array }; result: void };
+  'pty-resize': { args: { id: number; cols: number; rows: number; xpixel?: number; ypixel?: number }; result: void };
+  'pty-close': { args: { id: number }; result: void };
   'disk-status': { args: object; result: DiskStatus };
   'disk-export': { args: object; result: Blob };
   'disk-import': { args: { file: Blob }; result: number };
@@ -70,7 +83,7 @@ interface VmCommands {
   'guest-install': { args: { set: 'plasma' | 'kali-tools' }; result: void };
   'tailscale-logout': { args: object; result: void };
   'display-frame': { args: { since?: string }; result: { sequence?: string; frame?: DisplayFrame | null } };
-  'preview-fetch': { args: { path: string }; result: { status: number; contentType: string; body: Blob; location?: string } };
+  'preview-fetch': { args: { path: string; port?: number }; result: { status: number; contentType: string; body: Blob; location?: string } };
 }
 
 export type VmCommand = {
@@ -93,11 +106,19 @@ export type ViewInput =
 
 export type ViewRequest = ViewInput | { type: 'vm-request'; id: number; command: VmCommand };
 
+export type PtyEndKind =
+  | { type: 'exit'; code: number }
+  | { type: 'signal'; signal: number }
+  | { type: 'closed' }
+  | { type: 'lost' };
+
 export type ViewEvent =
   | { type: 'vm-state'; state: VmState }
   | { type: 'machine-state'; vmId: string; state: VmState }
   | { type: 'error'; message: string }
   | { type: 'terminal-data'; data: string }
+  | { type: 'pty-data'; id: number; data: Uint8Array }
+  | { type: 'pty-ended'; id: number; end: PtyEndKind }
   | { type: 'vm-result'; id: number; result?: VmCommandResult; error?: string };
 
 export function errorMessage(error: unknown) {

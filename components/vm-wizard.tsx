@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, Check, Play, SlidersHorizontal, X } from 'lucide
 import { Dialog } from 'radix-ui';
 import { useHostResources } from '@/lib/use-host-resources';
 import { createVm, vmName, vmNameLength, type VmRecord } from '@/lib/vm-catalog';
-import { startConsoleHash, vmPageUrl } from '@/lib/vm-route';
+import { sessionPageUrl, vmPageUrl } from '@/lib/vm-route';
 import { allowLoginServer, createVmSettings, formatCpu, formatDisk, formatRam, guestPackageLabel, loadBootFiles, networkModeLabels, prepareVmSettings, vmImageLabel, VmSettingsError, type VmSettings } from '@/lib/vm-settings';
 import { BrandLogo } from './brand-logo';
 import { Button } from './ui/button';
@@ -53,7 +53,7 @@ function VmCreatedDialog({ machine }: { machine: VmRecord }) {
               <a href={vmPageUrl('/machine.html', machine.id)}><SlidersHorizontal aria-hidden="true" />Configure VM</a>
             </Button>
             <Button asChild>
-              <a href={vmPageUrl('/console.html', machine.id) + startConsoleHash}><Play aria-hidden="true" />Start Now</a>
+              <a href={sessionPageUrl(machine.id, machine, true)}><Play aria-hidden="true" />Start Now</a>
             </Button>
           </div>
           <Dialog.Close asChild>

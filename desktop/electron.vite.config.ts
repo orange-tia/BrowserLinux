@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
+import { unkernelPageDefines, unkernelPagePlugin } from '../build/unkernel-page';
 import { browserLinuxRenderer } from './unkernel-plugin';
 import { appPages, appPort, isolationHeaders } from './pages';
 
@@ -54,6 +55,7 @@ export default defineConfig({
         'wxt/browser': resolve(desktop, 'shim/browser.ts'),
       },
     },
-    plugins: [react(), tailwindcss(), browserLinuxRenderer()],
+    define: unkernelPageDefines,
+    plugins: [react(), tailwindcss(), unkernelPagePlugin(), browserLinuxRenderer()],
   },
 });
