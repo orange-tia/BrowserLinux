@@ -69,9 +69,12 @@ jobs:
       - name: Lower and build the base initramfs
         run: |
           mkdir -p out
-          kernel/build.sh lower
-          kernel/build.sh base
-          cp vendor/build/initramfs/base.cpio out/base.cpio
+          for attempt in 1 2 3; do
+            kernel/build.sh lower && kernel/build.sh base               && cp vendor/build/initramfs/base.cpio out/base.cpio && break
+            echo "attempt $attempt failed; retrying in 60 s"
+            sleep 60
+          done
+          test -f out/base.cpio
 
       - name: Build the data disk template
         run: |
@@ -110,7 +113,7 @@ jobs:
 
       - name: Fetch the release's distros.json
         run: |
-          curl -fsSL -o out/distros.json \
+          curl -fsSL --retry 5 --retry-all-errors -o out/distros.json \
             "https://github.com/pithings/unkernel/releases/download/${{ inputs.unkernel_ref }}/distros.json"
 
       - uses: actions/upload-artifact@v4
