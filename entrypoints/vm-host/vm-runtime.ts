@@ -77,7 +77,7 @@ export class VmRuntime {
 
   disconnect(view: View) {
     this.#views.delete(view);
-    if (view.page === '/display.html') this.#running?.vm.evdev?.releaseAll();
+    if (viewHasDisplay(view.page)) this.#running?.vm.evdev?.releaseAll();
     if (view.bluetoothChannel) void this.#running?.peripherals.detachBluetoothBridge(view.bluetoothChannel).catch(() => {});
     this.#scheduleIdleSuspend();
   }
@@ -102,17 +102,18 @@ export class VmRuntime {
       case 'open-console':
         if (viewHasConsole(view.page)) {
           view.consoleOpen = true;
+          console.error(`[host] open-console accepted from ${view.page}; console bytes so far: ${this.#consoleLog.length}`);
           view.send({ type: 'terminal-data', data: this.#consoleLog });
-        }
+        } else console.error(`[host] open-console rejected for ${view.page}`);
         break;
       case 'terminal-input':
-        if (view.page === '/console.html') this.#running?.vm.write(request.data);
+        if (viewHasConsole(view.page)) this.#running?.vm.write(request.data);
         break;
       case 'terminal-resize':
-        if (view.page === '/console.html') this.#running?.vm.resize(request.cols, request.rows);
+        if (viewHasConsole(view.page)) this.#running?.vm.resize(request.cols, request.rows);
         break;
       case 'display-input':
-        if (view.page === '/display.html') this.#displayInput(request.input);
+        if (viewHasDisplay(view.page)) this.#displayInput(request.input);
         break;
       case 'vm-request': return this.#command(view, request.command);
     }

@@ -65,15 +65,19 @@ class HostConnection {
     });
     // The opener (Start in the manager) starts the machine; a start request
     // from here would reboot a running guest and reset the console stream.
+    console.warn('[bridge] connected; sending open-console');
     bridge.connection.send({ type: 'open-console' });
     return bridge;
   }
 
   private receive(event: Parameters<Parameters<typeof connectToVm>[1]>[0]) {
     if (event.type === 'terminal-data') {
+      this.consolePackets++;
+      if (this.consolePackets === 1 || this.consolePackets === 100) console.warn(`[bridge] console packets: ${this.consolePackets}`);
       const bytes = encoder.encode(event.data);
       for (const sink of this.consoleSinks) sink(bytes);
     } else if (event.type === 'vm-state') {
+      if (event.state.phase !== this.state.phase) console.warn(`[bridge] phase: ${this.state.phase} → ${event.state.phase}${event.state.error ? ` (${event.state.error})` : ''}`);
       this.state = event.state;
       for (const sink of this.stateSinks) sink(event.state);
     } else if (event.type === 'pty-data') {
@@ -88,6 +92,8 @@ class HostConnection {
       console.error('[host]', event.message);
     }
   }
+
+  private consolePackets = 0;
 
   get phase() { return this.state.phase; }
   get hardware() { return this.state.hardware; }
