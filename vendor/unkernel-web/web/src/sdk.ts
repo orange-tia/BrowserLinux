@@ -64,9 +64,12 @@ export const webUsb = (): undefined => undefined;
 export const webUsbBackend = (): undefined => undefined;
 export const webUsbBlocker = (): string => "USB devices are attached on the machine's page.";
 export const WebUsbBackend = class {};
-export const serveWasiPrograms = (vsock: unknown): undefined => {
-  if (vsock) throw new Error("Guest WASI programs are not served in BrowserLinux.");
-  return undefined;
+// Guest .wasm programs run on the page's own engine upstream; BrowserLinux
+// does not serve them, and the boot only asks for a handle to close.
+export const serveWasiPrograms = (vsock: unknown): { close(): void } | undefined => {
+  if (!vsock) return undefined;
+  console.warn("[bridge] guest WASI programs are not served; .wasm programs will not run");
+  return { close: () => {} };
 };
 export const loadTailscale = async (): Promise<null> => null;
 
