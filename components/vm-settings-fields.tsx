@@ -1,7 +1,7 @@
 import { ArrowUpRight, Bluetooth, Cable, Cpu, HardDrive, Monitor, MonitorCog, Moon, Network, Package, Settings2, Usb, Volume2, type LucideIcon } from 'lucide-react';
 import type { TailscaleStatus } from 'unkernel/web';
 import { isDesktop } from '@/lib/is-desktop';
-import { diskStepsGiB, guestResourceLimits, minimumGuestMemoryMiB, ramStepsMiB, rangedValues, type HostResources } from '@/lib/host-resources';
+import { diskStepsGiB, guestResourceLimits, kernelMemoryLimitMiB, minimumGuestMemoryMiB, ramStepsMiB, rangedValues, type HostResources } from '@/lib/host-resources';
 import { displayResolutions, formatCpu, formatDisk, formatRam, freeWispServer, guestPackages, minimumDiskGiB, networkModeLabels, tailnetEnabled, type VmSettings } from '@/lib/vm-settings';
 import { CountSelect, QuantityField, SettingRow, SettingsGroup, Toggle } from './settings-controls';
 import { Button } from './ui/button';
@@ -84,14 +84,17 @@ export function VmSettingsFields({ section, settings, onChange, host, exitNodes 
       const ramChoices = rangedValues(ramStepsMiB, minimumGuestMemoryMiB, limits.memoryMiB, memory.mib)
         .map((mib) => [mib, formatRam(mib)] as const);
       const cpuHint = host ? `${host.cpus} logical ${host.cpus === 1 ? 'processor' : 'processors'} on this computer.` : 'Detecting this computer’s processors…';
-      const memoryHint = host ? `${formatRam(host.memoryMiB)} of physical RAM. Reserved while this VM runs.` : 'Detecting this computer’s memory…';
+      const overKernel = Number.isFinite(memory.mib) && memory.mib > kernelMemoryLimitMiB;
+      const memoryHint = host
+        ? `${formatRam(host.memoryMiB)} of physical RAM. This kernel can use at most ${formatRam(kernelMemoryLimitMiB)}.${overKernel ? ' Lower Guest RAM before starting.' : ''}`
+        : 'Detecting this computer’s memory…';
       return (
         <div className="grid gap-4">
           <SettingsGroup title="Resources">
             <QuantityField label="Virtual CPUs" hint={cpuHint} value={cpu.cores} disabled={!host} choices={cpuChoices}
               presets={[1, 2, 4, 8, limits.cpus]} onChange={(cores) => update('cpu', { cores })} />
             <QuantityField label="Guest RAM" hint={memoryHint} value={memory.mib} disabled={!host} choices={ramChoices}
-              presets={[256, 512, 1024, 2048, 4096, 8192, limits.memoryMiB]} onChange={(mib) => update('memory', { mib })} />
+              presets={[256, 512, 1024, 2048, 4096]} onChange={(mib) => update('memory', { mib })} />
             <Toggle label="Allow smaller allocation" hint="Try lower RAM values when the requested amount cannot be reserved." checked={memory.allowFallback} onChange={(allowFallback) => update('memory', { allowFallback })} />
           </SettingsGroup>
           <SettingsGroup title="Kernel execution">

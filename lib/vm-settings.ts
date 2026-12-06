@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { findBootFiles, type BootSettings } from './boot-library';
 import { isDesktop } from './is-desktop';
-import { guestResourceLimits, minimumGuestMemoryMiB, type HostResources } from './host-resources';
+import { guestResourceLimits, kernelMemoryLimitMiB, minimumGuestMemoryMiB, type HostResources } from './host-resources';
 import { formatDistroName } from './unkernel-release';
 
 export const bootModeLabels = { normal: 'Normal', safe: 'Safe mode', recovery: 'Unkernel recovery shell' } as const;
@@ -219,6 +219,9 @@ export function validateGuestResources(cpus: number, memoryMiB: number, host?: H
   const limits = guestResourceLimits(host);
   if (!Number.isSafeInteger(cpus) || cpus < 1 || cpus > limits.cpus) {
     throw new VmSettingsError('compute', `Enter a whole vCPU count from 1 to ${limits.cpus}.`);
+  }
+  if (Number.isSafeInteger(memoryMiB) && memoryMiB > kernelMemoryLimitMiB) {
+    throw new VmSettingsError('compute', 'This kernel keeps guest RAM below 4 GiB. Use a data disk for more space.');
   }
   if (!Number.isSafeInteger(memoryMiB) || memoryMiB < minimumGuestMemoryMiB || memoryMiB > limits.memoryMiB) {
     throw new VmSettingsError('compute', `Enter a whole RAM size from ${minimumGuestMemoryMiB} to ${limits.memoryMiB} MiB.`);

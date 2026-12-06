@@ -7,9 +7,12 @@ export interface HostResources {
 
 export const minimumGuestMemoryMiB = 64;
 
-// Supported unkernel SMP count and Chrome's 64-bit WebAssembly memory limit.
+// Supported unkernel SMP count. Guest RAM stays below 4 GiB in both the
+// wasm64 reference kernel and the published 32-bit bundle. A larger combined
+// budget can still cover several guests.
 const maxGuestCpus = 16;
 const maxGuestMemoryMiB = 16 * 1024;
+export const kernelMemoryLimitMiB = 4 * 1024;
 
 export async function loadHostResources(): Promise<HostResources> {
   const [cpu, memory] = await Promise.all([browser.system.cpu.getInfo(), browser.system.memory.getInfo()]);
@@ -24,7 +27,7 @@ export async function loadHostResources(): Promise<HostResources> {
 export function guestResourceLimits(host?: HostResources) {
   return {
     cpus: Math.min(host?.cpus ?? maxGuestCpus, maxGuestCpus),
-    memoryMiB: Math.min(host?.memoryMiB ?? maxGuestMemoryMiB, maxGuestMemoryMiB),
+    memoryMiB: Math.min(host?.memoryMiB ?? kernelMemoryLimitMiB, kernelMemoryLimitMiB),
   };
 }
 
